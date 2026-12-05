@@ -1,0 +1,42 @@
+# Local Python and build output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+build/
+dist/
+
+# Private inputs and operator artifacts
+.env
+.env.*
+KnowLedgeVault/
+.obsidian/
+work/
+.pkams-recovery-*/
+/docs/security-stabilization-report.md
+/docs/final-stabilization-report.md
+
+# Private local configuration, logs and credentials
+.mypy_cache/
+.tox/
+.nox/
+htmlcov/
+*.log
+*.local
+*.local.*
+config.local.*
+secrets/
+private/
+backups/
+*.key
+*.pem
+*.p12
+*.gpg
+*.kdbx
+*.whl
+/.claude/settings.local.json
+/.codex/config.local.toml

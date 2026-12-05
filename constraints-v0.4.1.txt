@@ -1,0 +1,9 @@
+# Runtime versions verified together for v0.4.1 on Python 3.12.
+annotated-types==0.8.0
+markdown-it-py==4.3.0
+mdurl==0.1.2
+pydantic==2.14.4
+pydantic-core==2.50.5
+ruamel.yaml==0.19.1
+typing-extensions==4.16.0
+typing-inspection==0.4.5
