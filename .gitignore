@@ -40,3 +40,6 @@ backups/
 *.whl
 /.claude/settings.local.json
 /.codex/config.local.toml
+
+# Isolated MCP pilot environment
+.venv-mcp/
