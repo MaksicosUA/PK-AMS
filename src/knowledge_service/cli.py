@@ -40,6 +40,7 @@ def _parser() -> argparse.ArgumentParser:
     create.add_argument("--title", required=True)
     create.add_argument("--author", default="")
     create.add_argument("--register", action="store_true", help="Assign an ID in the same operation")
+    create.add_argument("--metadata", help="JSON object with editable metadata")
     _body_arguments(create, required=False)
     patch = commands.add_parser("patch", help="Update editable metadata with an expected revision")
     patch.add_argument("--changes", required=True, help="JSON object containing editable metadata")
@@ -122,7 +123,8 @@ def _write(args: argparse.Namespace, repository: MarkdownRepository) -> int:
         result = writer.create_note(
             args.path, kind=args.kind, title=args.title, author=args.author,
             body=_body_input(args, repository.config.max_document_bytes),
-            register=args.register, dry_run=args.dry_run,
+            register=args.register, metadata=_patch_fields(args.metadata) if args.metadata is not None else None,
+            dry_run=args.dry_run,
         )
     elif args.command == "patch":
         result = writer.patch_note(args.path, args.expected_revision, _patch_fields(args.changes), dry_run=args.dry_run)
