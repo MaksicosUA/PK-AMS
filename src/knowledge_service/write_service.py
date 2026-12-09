@@ -95,14 +95,34 @@ class NoteWriter:
 
     def create_note(
         self, path: str, *, kind: str, title: str, body: str | None = None, author: str = "",
-        register: bool = False, dry_run: bool = False,
+        register: bool = False, metadata: Mapping[str, object] | None = None, dry_run: bool = False,
     ) -> WriteResult:
+        self.storage.policy.require(path, "active")
         with self.storage.session(dry_run=dry_run) as session:
             if kind not in TYPE_FOLDERS or path_parts(path)[0] != TYPE_FOLDERS[kind]:
                 raise WriteFailure("type_folder", "New notes must be created in the folder for their type", path=path)
             session.ensure_absent(path)
             if type(title) is not str or type(author) is not str or (body is not None and type(body) is not str):
                 raise WriteFailure("invalid_input", "Title, author and body must be text", path=path)
+            if metadata is not None:
+                if not isinstance(metadata, Mapping):
+                    raise WriteFailure("invalid_input", "Metadata must be an object", path=path)
+                metadata = dict(metadata)
+                if any(
+                    type(key) is not str or key not in _EDITABLE or key in ("title", "author")
+                    for key in metadata
+                ):
+                    raise WriteFailure(
+                        "immutable_field", "Metadata can only set declared, editable note fields", path=path,
+                    )
+                if metadata.get("status") == "archived":
+                    raise WriteFailure(
+                        "archive_out_of_scope", "Archive status is unavailable for new notes", path=path,
+                    )
+                if any(not _allowed_value(value) for value in metadata.values()):
+                    raise WriteFailure(
+                        "invalid_input", "Metadata values must be strings, lists of strings, or null", path=path,
+                    )
             view = _catalog(session)
             note_id = self._new_id(view) if register else ""
             today = self.today().isoformat()
@@ -111,16 +131,22 @@ class NoteWriter:
                 "status": STATUSES[kind][0], "created": today, "updated": today, "author": author,
                 "projects": [], "related": [], "tags": [], **_DEFAULTS.get(kind, {}),
             }
+            if metadata is not None:
+                fields = {**fields, **metadata}
             body = f"# {title}\n" if body is None else body
             return self._finish(session, path, fields, body, view=view)
 
     def patch_note(
         self, path: str, expected_revision: str, changes: Mapping[str, object], *, dry_run: bool = False,
     ) -> WriteResult:
+        self.storage.policy.refuse_scoped("patch", path)
         with self.storage.session(dry_run=dry_run) as session:
             origin, snapshot = self._read(session, path, expected_revision)
             fields = self._fields(snapshot)
-            if any(key not in _EDITABLE for key in changes):
+            if not isinstance(changes, Mapping):
+                raise WriteFailure("invalid_input", "Patch must be an object", path=path)
+            changes = dict(changes)
+            if any(type(key) is not str or key not in _EDITABLE for key in changes):
                 raise WriteFailure("immutable_field", "Patch can only change declared, editable note fields", path=path)
             if changes.get("status") == "archived":
                 raise WriteFailure("archive_out_of_scope", "Archive status is unavailable in Phase 2", path=path)
@@ -134,6 +160,7 @@ class NoteWriter:
     def replace_body(
         self, path: str, expected_revision: str, body: str, *, dry_run: bool = False,
     ) -> WriteResult:
+        self.storage.policy.refuse_scoped("replace-body", path)
         with self.storage.session(dry_run=dry_run) as session:
             origin, snapshot = self._read(session, path, expected_revision)
             if type(body) is not str:
@@ -143,6 +170,7 @@ class NoteWriter:
             return self._update(session, snapshot, origin, self._fields(snapshot), {}, body)
 
     def register_note(self, path: str, expected_revision: str, *, dry_run: bool = False) -> WriteResult:
+        self.storage.policy.refuse_scoped("register", path)
         with self.storage.session(dry_run=dry_run) as session:
             origin, snapshot = self._read(session, path, expected_revision)
             fields = self._fields(snapshot)

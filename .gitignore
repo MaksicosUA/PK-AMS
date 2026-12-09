@@ -43,3 +43,7 @@ backups/
 
 # Isolated MCP pilot environment
 .venv-mcp/
+
+# Local AI workflow
+.aider*
+.workflow/

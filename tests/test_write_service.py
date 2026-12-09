@@ -1,9 +1,11 @@
+from collections.abc import Mapping
 from datetime import date
 from hashlib import sha256
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 from uuid import UUID
 
 from knowledge_service.config import VaultConfig
@@ -16,6 +18,29 @@ from tests.fixtures import note, put
 
 
 PATH = "01_ideas/Example.md"
+
+
+class _ShiftingMapping(Mapping):
+    def __init__(self):
+        self.iterations = 0
+
+    def __getitem__(self, key):
+        return {"tags": ["a"], "id": "forged-id"}[key]
+
+    def __iter__(self):
+        self.iterations += 1
+        return iter(["tags"] if self.iterations == 1 else ["id"])
+
+    def __len__(self):
+        return 1
+
+
+class _AliasKey(str):
+    def __eq__(self, other):
+        return other == "tags" or str.__eq__(self, other)
+
+    def __hash__(self):
+        return hash("tags")
 
 
 class WriteServiceTests(unittest.TestCase):
@@ -182,6 +207,140 @@ class WriteServiceTests(unittest.TestCase):
             writer.replace_body(PATH, revision, "other")
         self.assertEqual(failure.exception.code, "clock_date")
         self.assertEqual(existing.read_bytes(), original)
+
+    def test_create_with_metadata_sets_fields(self):
+        result = self.writer.create_note(PATH, kind="idea", title="Meta", metadata={
+            "tags": ["a", "b"], "status": "evaluating", "priority": "high", "projects": []
+        })
+        self.assertTrue(result.changed)
+        snap = self.repo.read_snapshot(PATH)
+        self.assertEqual(snap.metadata.tags, ["a", "b"])
+        self.assertEqual(snap.metadata.status, "evaluating")
+        self.assertEqual(snap.metadata.priority, "high")
+
+    def test_create_with_metadata_and_register(self):
+        result = self.writer.create_note(PATH, kind="idea", title="RegMeta", register=True, metadata={"tags": ["x"]})
+        self.assertTrue(result.note_id)
+        snap = self.repo.read_snapshot(PATH)
+        self.assertEqual(snap.metadata.tags, ["x"])
+
+    def test_create_metadata_rejects_non_editable_keys(self):
+        for meta in ({"id": "x"}, {"type": "task"}, {"created": "2026-01-01"}, {"updated": "2026-01-01"},
+                     {"schema_version": "2.0"}, {"title": "X"}, {"author": "X"}, {"unknown": "x"}):
+            with self.subTest(meta=meta):
+                with self.assertRaises(WriteFailure) as failed:
+                    self.writer.create_note(PATH, kind="idea", title="X", metadata=meta)
+                self.assertEqual(failed.exception.code, "immutable_field")
+                self.assertFalse((self.root / PATH).exists())
+
+    def test_create_metadata_rejects_archived_status(self):
+        with self.assertRaises(WriteFailure) as failed:
+            self.writer.create_note(PATH, kind="idea", title="X", metadata={"status": "archived"})
+        self.assertEqual(failed.exception.code, "archive_out_of_scope")
+        self.assertFalse((self.root / PATH).exists())
+
+    def test_create_metadata_rejects_bad_values(self):
+        for meta in ({"tags": 1}, {"tags": [1]}, {"tags": {"a": "b"}}):
+            with self.subTest(meta=meta):
+                with self.assertRaises(WriteFailure) as failed:
+                    self.writer.create_note(PATH, kind="idea", title="X", metadata=meta)
+                self.assertEqual(failed.exception.code, "invalid_input")
+                self.assertFalse((self.root / PATH).exists())
+        with self.assertRaises(WriteFailure) as failed:
+            self.writer.create_note(PATH, kind="idea", title="X", metadata=["tags"])
+        self.assertEqual(failed.exception.code, "invalid_input")
+        self.assertFalse((self.root / PATH).exists())
+
+    def test_create_metadata_rejects_invalid_candidate(self):
+        with self.assertRaises(WriteFailure) as failed:
+            self.writer.create_note(PATH, kind="idea", title="X", metadata={"status": "completed"})
+        self.assertEqual(failed.exception.code, "invalid_candidate")
+        self.assertFalse((self.root / PATH).exists())
+
+        research_path = "04_research/R.md"
+        (self.root / "04_research").mkdir(exist_ok=True)
+        with self.assertRaises(WriteFailure) as failed:
+            self.writer.create_note(research_path, kind="research", title="R", metadata={"priority": "high"})
+        self.assertEqual(failed.exception.code, "invalid_candidate")
+        self.assertFalse((self.root / research_path).exists())
+
+    def test_create_metadata_dry_run_writes_nothing(self):
+        result = self.writer.create_note(PATH, kind="idea", title="DryMeta", metadata={"tags": ["d"]}, dry_run=True)
+        self.assertTrue(result.dry_run)
+        self.assertFalse((self.root / PATH).exists())
+
+    def test_create_without_metadata_is_unchanged(self):
+        path1 = "01_ideas/Unchanged1.md"
+        path2 = "01_ideas/Unchanged2.md"
+        self.writer.create_note(path1, kind="idea", title="Same")
+        self.writer.create_note(path2, kind="idea", title="Same", metadata=None)
+        self.assertEqual((self.root / path1).read_bytes(), (self.root / path2).read_bytes())
+
+    def test_create_metadata_reads_mapping_once(self):
+        self.writer.create_note(PATH, kind="idea", title="Shift", metadata=_ShiftingMapping())
+        snap = self.repo.read_snapshot(PATH)
+        self.assertEqual(snap.metadata.tags, ["a"])
+        self.assertNotEqual(snap.metadata.id, "forged-id")
+
+    def test_create_metadata_rejects_str_subclass_key(self):
+        with self.assertRaises(WriteFailure) as failed:
+            self.writer.create_note(PATH, kind="idea", title="X", metadata={_AliasKey("id"): "forged"})
+        self.assertEqual(failed.exception.code, "immutable_field")
+        self.assertFalse((self.root / PATH).exists())
+
+    def test_create_metadata_rejects_before_catalog_and_id(self):
+        def failing(*_args, **_kwargs):
+            raise AssertionError("new_uuid must not be called")
+
+        cases = (
+            ({"id": "x"}, "immutable_field"),
+            ({"status": "archived"}, "archive_out_of_scope"),
+            ({"tags": 1}, "invalid_input"),
+        )
+        for meta, code in cases:
+            with self.subTest(meta=meta):
+                writer = NoteWriter(
+                    self.repo, WritePolicy(enabled=True, external_writers_stopped=True), new_uuid=failing,
+                )
+                blocked = mock.patch(
+                    "knowledge_service.write_service._catalog", side_effect=AssertionError("catalog must not be called"),
+                )
+                with blocked, self.assertRaises(WriteFailure) as failed:
+                    writer.create_note(PATH, kind="idea", title="X", register=True, metadata=meta)
+                self.assertEqual(failed.exception.code, code)
+                self.assertFalse((self.root / PATH).exists())
+
+    def test_create_metadata_accepts_null_value(self):
+        (self.root / "02_projects").mkdir(exist_ok=True)
+        self.writer.create_note(
+            "02_projects/P.md", kind="project", title="P", metadata={"target_date": None, "tags": ["p"]},
+        )
+        snap = self.repo.read_snapshot("02_projects/P.md")
+        self.assertEqual(snap.metadata.tags, ["p"])
+        self.assertEqual(snap.state, NoteState.DRAFT)
+
+    def test_patch_reads_mapping_once(self):
+        created = self.writer.create_note(PATH, kind="idea", title="Initial")
+        self.writer.patch_note(PATH, created.revision, _ShiftingMapping())
+        snap = self.repo.read_snapshot(PATH)
+        self.assertEqual(snap.metadata.tags, ["a"])
+        self.assertNotEqual(snap.metadata.id, "forged-id")
+
+    def test_patch_rejects_str_subclass_key(self):
+        created = self.writer.create_note(PATH, kind="idea", title="Initial")
+        before = (self.root / PATH).read_bytes()
+        with self.assertRaises(WriteFailure) as failed:
+            self.writer.patch_note(PATH, created.revision, {_AliasKey("id"): "forged"})
+        self.assertEqual(failed.exception.code, "immutable_field")
+        self.assertEqual((self.root / PATH).read_bytes(), before)
+
+    def test_patch_rejects_non_mapping(self):
+        created = self.writer.create_note(PATH, kind="idea", title="Initial")
+        before = (self.root / PATH).read_bytes()
+        with self.assertRaises(WriteFailure) as failed:
+            self.writer.patch_note(PATH, created.revision, ["title"])
+        self.assertEqual(failed.exception.code, "invalid_input")
+        self.assertEqual((self.root / PATH).read_bytes(), before)
 
 
 if __name__ == "__main__":

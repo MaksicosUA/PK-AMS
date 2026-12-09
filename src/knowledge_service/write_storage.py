@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from contextlib import contextmanager
 import ctypes
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import errno
 import fcntl
 from hashlib import sha256
@@ -10,7 +10,7 @@ import os
 import re
 import stat
 from time import monotonic, sleep
-from typing import Iterator
+from typing import Iterator, Literal
 from uuid import uuid4
 
 from .domain import ARCHIVE_FOLDER, NoteSnapshot, TYPE_FOLDERS
@@ -21,6 +21,9 @@ from .repository import FileStamp, Inventory, MarkdownRepository, ReadFailure, S
 _REVISION = re.compile(r"[0-9a-f]{64}")
 _WRITE_FOLDERS = frozenset(TYPE_FOLDERS.values())
 _RENAME_NOREPLACE = 1
+AGENT_FEEDS = "agent-feeds"
+SCOPED_ARCHIVE = (ARCHIVE_FOLDER, AGENT_FEEDS)
+ScopeArea = Literal["active", "archive", "any"]
 
 
 class WriteFailure(ReadFailure):
@@ -43,23 +46,63 @@ class CommitUnknown(WriteFailure):
                          operation_id=operation_id)
 
 
+def scope_parts(scope: str) -> tuple[str, ...]:
+    """Validate one Scoped Writer folder: an active PK & AMS folder followed by the agent-feeds segment."""
+    try:
+        parts = path_parts(scope) if type(scope) is str else ()
+    except ReadFailure:
+        parts = ()
+    if len(parts) < 2 or parts[0] not in _WRITE_FOLDERS or parts[1] != AGENT_FEEDS:
+        raise WriteFailure("invalid_scope", "A scope must be <active folder>/agent-feeds[/...] inside the Vault")
+    return parts
+
+
+def _within(parts: tuple[str, ...], prefix: tuple[str, ...]) -> bool:
+    # Exact, case-sensitive segment comparison: a folded or look-alike segment is outside the scope.
+    return len(parts) > len(prefix) and parts[:len(prefix)] == prefix
+
+
 @dataclass(frozen=True, slots=True)
 class WritePolicy:
     enabled: bool = False
     external_writers_stopped: bool = False
     lock_timeout: float = 5.0
+    scopes: tuple[str, ...] = ()
+    _scope_parts: tuple[tuple[str, ...], ...] = field(default=(), init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not isfinite(self.lock_timeout) or self.lock_timeout < 0:
             raise ValueError("Lock timeout must be finite and non-negative")
+        if type(self.scopes) is not tuple:
+            raise WriteFailure("invalid_scope", "Scopes must be given as a tuple of paths")
+        object.__setattr__(self, "_scope_parts", tuple(scope_parts(scope) for scope in self.scopes))
+
+    @property
+    def scoped(self) -> bool:
+        return bool(self._scope_parts)
 
     def check(self, dry_run: bool) -> None:
         if dry_run:
             return
         if not self.enabled:
             raise WriteFailure("read_only", "Write Mode is disabled")
-        if not self.external_writers_stopped:
+        if not self.scoped and not self.external_writers_stopped:
             raise WriteFailure("external_writers", "Stop Obsidian and all other writers before entering Write Mode")
+
+    def allows(self, parts: tuple[str, ...], area: ScopeArea) -> bool:
+        if not self.scoped:
+            return True
+        active = any(_within(parts, scope) for scope in self._scope_parts)
+        archived = _within(parts, SCOPED_ARCHIVE)
+        return active if area == "active" else archived if area == "archive" else active or archived
+
+    def require(self, path: str, area: ScopeArea) -> None:
+        if self.scoped and not self.allows(path_parts(path), area):
+            raise WriteFailure("scope_denied", "The path is outside the Scoped Writer folders", path=path)
+
+    def refuse_scoped(self, operation: str, path: str | None = None) -> None:
+        if self.scoped:
+            raise WriteFailure("scope_denied", f"Scoped Writer mode does not allow {operation}", path=path)
 
 
 def _lock(root: int, *, exclusive: bool, timeout: float) -> None:
@@ -162,10 +205,11 @@ def move_staging_name(operation_id: str) -> str:
 
 
 class WriteSession:
-    def __init__(self, repository: MarkdownRepository, root: int, *, dry_run: bool):
+    def __init__(self, repository: MarkdownRepository, root: int, *, dry_run: bool, policy: WritePolicy | None = None):
         self.repository = repository
         self.root = root
         self.dry_run = dry_run
+        self.policy = policy if policy is not None else WritePolicy()
         self._active = True
         self._device = os.fstat(root).st_dev
 
@@ -195,8 +239,15 @@ class WriteSession:
             raise WriteFailure("write_scope", "Write paths must be Markdown notes in active PK & AMS folders", path=path)
         return parts
 
-    def ensure_absent(self, path: str, *, allow_archive: bool = False) -> None:
+    def _scoped(self, path: str, area: ScopeArea, *, allow_archive: bool = False) -> tuple[str, ...]:
+        # Storage backstop for Scoped Writer mode: every file operation re-checks its folder.
         parts = self._parts(path, allow_archive=allow_archive)
+        if not self.policy.allows(parts, area):
+            raise WriteFailure("scope_denied", "The path is outside the Scoped Writer folders", path=path)
+        return parts
+
+    def ensure_absent(self, path: str, *, allow_archive: bool = False) -> None:
+        parts = self._scoped(path, "any", allow_archive=allow_archive)
         try:
             with self.repository._directory(self.root, parts[:-1], self._device) as parent:
                 self._check_absent(parent, parts[-1])
@@ -215,7 +266,7 @@ class WriteSession:
             raise WriteFailure("already_exists", "Destination already exists")
 
     def current(self, path: str, expected_revision: str, *, allow_archive: bool = False) -> CurrentFile:
-        parts = self._parts(path, allow_archive=allow_archive)
+        parts = self._scoped(path, "active", allow_archive=allow_archive)
         if not _REVISION.fullmatch(expected_revision):
             raise WriteFailure("invalid_revision", "Expected a lowercase SHA-256 revision", path=path)
         try:
@@ -242,7 +293,9 @@ class WriteSession:
     ) -> str:
         if move is not None and previous is not None:
             raise WriteFailure("invalid_move", "Move publication cannot replace a destination")
-        parts = self._parts(path, allow_archive=move is not None)
+        if previous is not None and self.policy.scoped:
+            raise WriteFailure("scope_denied", "Scoped Writer mode cannot replace an existing note", path=path)
+        parts = self._scoped(path, "archive" if move is not None else "active", allow_archive=move is not None)
         if self.dry_run:
             raise WriteFailure("read_only", "A dry-run session cannot publish files")
         if len(data) > self.repository.config.max_document_bytes:
@@ -325,7 +378,7 @@ class WriteSession:
                     pass
 
     def inspect_move_file(self, path: str, *, stage_of: str | None = None) -> CurrentFile | None:
-        parts = self._parts(path, allow_archive=True)
+        parts = self._scoped(path, "any", allow_archive=True)
         if stage_of is not None:
             parts = (*parts[:-1], move_staging_name(stage_of))
         try:
@@ -341,7 +394,7 @@ class WriteSession:
             raise _failure(error, path) from None
 
     def sync_move_parent(self, path: str) -> None:
-        parts = self._parts(path, allow_archive=True)
+        parts = self._scoped(path, "any", allow_archive=True)
         if self.dry_run:
             raise WriteFailure("read_only", "A dry-run session cannot synchronize a move")
         with self.repository._directory(self.root, parts[:-1], self._device) as parent:
@@ -349,7 +402,8 @@ class WriteSession:
             os.fsync(parent)
 
     def remove_verified_move_file(self, path: str, expected: CurrentFile, *, stage_of: str | None = None) -> None:
-        parts = self._parts(path, allow_archive=True)
+        # Only a move source in an active scope may be removed; a staging file is verified by its recorded stamp.
+        parts = self._scoped(path, "any" if stage_of is not None else "active", allow_archive=True)
         if self.dry_run:
             raise WriteFailure("read_only", "A dry-run session cannot complete a move")
         if stage_of is not None:
@@ -390,7 +444,7 @@ class SafeWriter:
                         journal.require_write_scope()
                     if not recovery:
                         journal.require_clear()
-                session = WriteSession(self.repository, root, dry_run=dry_run)
+                session = WriteSession(self.repository, root, dry_run=dry_run, policy=self.policy)
                 try:
                     yield session
                 finally:

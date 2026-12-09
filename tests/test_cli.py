@@ -105,6 +105,40 @@ class CliTests(unittest.TestCase):
         result = json.loads(self.cli("get", "--id", json.loads(registered.stdout)["note_id"]).stdout)
         self.assertEqual((result["metadata"]["title"], result["body"]), ("Changed", "Exact body"))
 
+    def test_create_with_metadata(self):
+        path = "01_ideas/Нова.md"
+        flags = ("--write", "--external-writers-stopped")
+        result = self.cli(*flags, "create", "--path", path, "--type", "idea", "--title", "New",
+                          "--metadata", '{"tags": ["cli"], "priority": "low"}')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        get_result = self.cli("get", "--path", path)
+        self.assertEqual(get_result.returncode, 0, get_result.stderr)
+        data = json.loads(get_result.stdout)
+        self.assertEqual(data["metadata"]["tags"], ["cli"])
+        self.assertEqual(data["metadata"]["priority"], "low")
+
+    def test_create_metadata_rejects_bad_json(self):
+        path = "01_ideas/BadJson.md"
+        flags = ("--write", "--external-writers-stopped")
+        for bad_meta in ('{"tags": ["a"], "tags": ["b"]}', '["tags"]', '{bad'):
+            with self.subTest(meta=bad_meta):
+                result = self.cli(*flags, "create", "--path", path, "--type", "idea", "--title", "X",
+                                  "--metadata", bad_meta)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                err = json.loads(result.stderr)
+                self.assertEqual(err["error"], "invalid_input")
+                self.assertFalse((self.root / path).exists())
+
+    def test_create_metadata_rejects_immutable(self):
+        path = "01_ideas/Immutable.md"
+        flags = ("--write", "--external-writers-stopped")
+        result = self.cli(*flags, "create", "--path", path, "--type", "idea", "--title", "X",
+                          "--metadata", '{"id": "x"}')
+        self.assertEqual(result.returncode, 2, result.stderr)
+        err = json.loads(result.stderr)
+        self.assertEqual(err["error"], "immutable_field")
+        self.assertFalse((self.root / path).exists())
+
 
 if __name__ == "__main__":
     unittest.main()
