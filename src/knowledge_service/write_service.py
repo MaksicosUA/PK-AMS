@@ -97,6 +97,7 @@ class NoteWriter:
         self, path: str, *, kind: str, title: str, body: str | None = None, author: str = "",
         register: bool = False, metadata: Mapping[str, object] | None = None, dry_run: bool = False,
     ) -> WriteResult:
+        self.storage.policy.require(path, "active")
         with self.storage.session(dry_run=dry_run) as session:
             if kind not in TYPE_FOLDERS or path_parts(path)[0] != TYPE_FOLDERS[kind]:
                 raise WriteFailure("type_folder", "New notes must be created in the folder for their type", path=path)
@@ -138,6 +139,7 @@ class NoteWriter:
     def patch_note(
         self, path: str, expected_revision: str, changes: Mapping[str, object], *, dry_run: bool = False,
     ) -> WriteResult:
+        self.storage.policy.refuse_scoped("patch", path)
         with self.storage.session(dry_run=dry_run) as session:
             origin, snapshot = self._read(session, path, expected_revision)
             fields = self._fields(snapshot)
@@ -158,6 +160,7 @@ class NoteWriter:
     def replace_body(
         self, path: str, expected_revision: str, body: str, *, dry_run: bool = False,
     ) -> WriteResult:
+        self.storage.policy.refuse_scoped("replace-body", path)
         with self.storage.session(dry_run=dry_run) as session:
             origin, snapshot = self._read(session, path, expected_revision)
             if type(body) is not str:
@@ -167,6 +170,7 @@ class NoteWriter:
             return self._update(session, snapshot, origin, self._fields(snapshot), {}, body)
 
     def register_note(self, path: str, expected_revision: str, *, dry_run: bool = False) -> WriteResult:
+        self.storage.policy.refuse_scoped("register", path)
         with self.storage.session(dry_run=dry_run) as session:
             origin, snapshot = self._read(session, path, expected_revision)
             fields = self._fields(snapshot)

@@ -92,6 +92,8 @@ class ArchiveService:
         dry_run: bool = False,
     ) -> MoveResult:
         target = to if to is not None else f"{ARCHIVE_FOLDER}/{PurePosixPath(path).name}"
+        self.storage.policy.require(path, "active")
+        self.storage.policy.require(target, "archive")
         return self._move("archive", path, target, expected_revision, reason, dry_run)
 
     def delete_note(
@@ -101,6 +103,7 @@ class ArchiveService:
         return self.archive_note(path, expected_revision, to=to, reason=reason, dry_run=dry_run)
 
     def restore_note(self, path: str, expected_revision: str, *, to: str, dry_run: bool = False) -> MoveResult:
+        self.storage.policy.refuse_scoped("restore", path)
         return self._move("restore", path, to, expected_revision, None, dry_run)
 
     def _move(
@@ -301,5 +304,12 @@ class RecoveryEngine:
                                       dry_run=dry_run, issue_code=error.code)
             if intent is None:
                 return RecoveryReport("clean", dry_run=dry_run)
+            policy = self.storage.policy
+            if policy.scoped and not (
+                intent.action == "archive" and policy.allows(path_parts(intent.source), "active")
+                and policy.allows(path_parts(intent.target), "archive")
+            ):
+                raise WriteFailure("scope_denied", "Scoped Writer mode can only recover its own archive moves",
+                                   operation_id=intent.operation_id)
             result = _apply_recovery(session, journal, intent)
             return RecoveryReport(result.state, result.operation, result.detail, dry_run, result.issue_code)

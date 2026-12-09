@@ -16,6 +16,7 @@ from .write_storage import WriteFailure, WritePolicy
 
 
 _WRITE_COMMANDS = frozenset({"create", "patch", "replace-body", "register", "archive", "restore", "recover"})
+_SCOPED_COMMANDS = frozenset({"create", "archive", "recover"})
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -27,6 +28,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--external-writers-stopped", action="store_true",
                         help="Confirm Obsidian, sync and all other writers have been stopped")
     parser.add_argument("--lock-timeout", type=float, default=5.0, help="Maximum seconds to wait for the Vault lock")
+    parser.add_argument("--scoped-writer", action="store_true",
+                        help="Write without stopping Obsidian: only create and archive notes inside --scope folders")
+    parser.add_argument("--scope", action="append", default=[], metavar="PATH",
+                        help="Allowed <active folder>/agent-feeds[/...] folder for --scoped-writer (repeatable)")
     commands = parser.add_subparsers(dest="command", required=True)
     audit = commands.add_parser("audit", help="Check document metadata, identifiers and local links")
     audit.add_argument("--strict", action="store_true", help="Exit 1 for warnings as well as errors")
@@ -99,7 +104,9 @@ def _patch_fields(data: str) -> dict:
 
 
 def _write(args: argparse.Namespace, repository: MarkdownRepository) -> int:
-    policy = WritePolicy(args.write, args.external_writers_stopped, args.lock_timeout)
+    policy = WritePolicy(args.write, args.external_writers_stopped, args.lock_timeout, scopes=tuple(args.scope))
+    if args.scoped_writer and args.command not in _SCOPED_COMMANDS:
+        raise WriteFailure("scope_denied", f"Scoped Writer mode does not allow {args.command}")
     policy.check(args.dry_run)
     if args.command == "recover":
         return _recovery_output(RecoveryEngine(repository, policy).recover(dry_run=args.dry_run), args.json)
@@ -142,6 +149,15 @@ def _write(args: argparse.Namespace, repository: MarkdownRepository) -> int:
             print(_display(f"ID {result.note_id}"))
         _diagnostics(result.diagnostics, sys.stderr)
     return 0
+
+
+def _check_scoped_flags(args: argparse.Namespace) -> None:
+    if args.scope and not args.scoped_writer:
+        raise WriteFailure("invalid_scope", "--scope requires --scoped-writer")
+    if args.scoped_writer and not args.scope:
+        raise WriteFailure("invalid_scope", "--scoped-writer requires at least one --scope")
+    if args.scoped_writer and args.external_writers_stopped:
+        raise WriteFailure("invalid_scope", "--scoped-writer cannot be combined with --external-writers-stopped")
 
 
 def _recovery_output(result: RecoveryReport, as_json: bool) -> int:
@@ -225,6 +241,7 @@ def _audit(report: AuditReport, as_json: bool, strict: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        _check_scoped_flags(args)
         knowledge = args.vault_root.expanduser().absolute()
         config = VaultConfig(knowledge, args.obsidian_root or knowledge.parent)
         repository = MarkdownRepository(config)
