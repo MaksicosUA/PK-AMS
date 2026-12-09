@@ -209,6 +209,39 @@ class ScopedWriterTests(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
         self.assertEqual(json.loads(res.stderr)["error"], "scope_denied")
 
+    def test_archive_keeps_basename_links(self):
+        target = self.create("A")
+        self.writer.create_note(
+            f"{SCOPE}/B.md", kind="research", title="B", register=True,
+            metadata={"related": ["[[A]]"]}, body="# B\n\nСм. [[A]]\n",
+        )
+        self.archive.archive_note(target.path, target.revision, to=f"{ARCHIVE}/A.md")
+        result = self.cli("backlinks", "--path", f"{ARCHIVE}/A.md")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            {link["source"] for link in json.loads(result.stdout)},
+            {f"{SCOPE}/B.md"},
+        )
+        self.assertEqual(self.files(), [f"{SCOPE}/B.md", f"{ARCHIVE}/A.md"])
+
+    def test_archive_is_blocked_by_full_path_link(self):
+        target = self.create("C")
+        NoteWriter(self.repo, self.full, today=lambda: TODAY).create_note(
+            "01_ideas/Mine.md", kind="idea", title="Mine",
+            body=f"# Mine\n\n[[KnowLedgeVault/{SCOPE}/C]]\n",
+        )
+        with self.assertRaises(WriteFailure) as ctx:
+            self.archive.archive_note(target.path, target.revision, to=f"{ARCHIVE}/C.md")
+        self.assertEqual(ctx.exception.code, "move_link_conflict")
+        self.assertEqual(self.files(), ["01_ideas/Mine.md", f"{SCOPE}/C.md"])
+
+    def test_archive_dry_run_moves_nothing(self):
+        target = self.create("D")
+        preview = self.archive.archive_note(target.path, target.revision, to=f"{ARCHIVE}/D.md", dry_run=True)
+        self.assertTrue(preview.dry_run)
+        self.assertEqual(preview.target, f"{ARCHIVE}/D.md")
+        self.assertEqual(self.files(), [f"{SCOPE}/D.md"])
+
 
 if __name__ == "__main__":
     unittest.main()
