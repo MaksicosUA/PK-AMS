@@ -1,22 +1,43 @@
 from datetime import date
+from hashlib import sha256
 import json
+import multiprocessing
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from knowledge_service.archive import ArchiveService
+from knowledge_service.archive import ArchiveService, RecoveryEngine
 from knowledge_service.config import VaultConfig
 from knowledge_service.repository import MarkdownRepository, ReadFailure
 from knowledge_service.write_service import NoteWriter
-from knowledge_service.write_storage import SafeWriter, WriteFailure, WritePolicy
+from knowledge_service.write_storage import SafeWriter, WriteFailure, WritePolicy, _rename_noreplace
+
+from tests.test_archive import SOURCE, TARGET, fixture_repository, initialise
+from tests.test_recovery import crash_worker
 
 
 SCOPE = "04_research/agent-feeds/tech-radar"
 ARCHIVE = "09_archive/agent-feeds/tech-radar"
 TODAY = date(2026, 12, 9)
+
+
+def scoped_crash_worker(root: Path, obsidian: Path, source: str, expected: str, target: str, pipe):
+    """Archive in Scoped Writer mode and stop right after the destination is published."""
+    repository = MarkdownRepository(VaultConfig(root, obsidian))
+    service = ArchiveService(repository, WritePolicy(enabled=True, scopes=(SCOPE,)), today=lambda: TODAY)
+
+    def published(parent, temporary, name):
+        _rename_noreplace(parent, temporary, name)
+        pipe.send("target_published")
+        signal.pause()
+
+    with patch("knowledge_service.write_storage._rename_noreplace", side_effect=published):
+        service.archive_note(source, expected, to=target)
 
 
 class ScopedWriterTests(unittest.TestCase):
@@ -241,6 +262,90 @@ class ScopedWriterTests(unittest.TestCase):
         self.assertTrue(preview.dry_run)
         self.assertEqual(preview.target, f"{ARCHIVE}/D.md")
         self.assertEqual(self.files(), [f"{SCOPE}/D.md"])
+
+
+    # A2-5 · concurrency and recovery while Obsidian stays open
+
+    def crash(self, worker, before_pipe, after_pipe=()):
+        """Run a writer in a forked child, wait until it publishes the destination, then SIGKILL it."""
+        context = multiprocessing.get_context("fork")
+        receive, send = context.Pipe(duplex=False)
+        # Cleanups are registered before start(), so a failed fork still closes both pipe ends.
+        self.addCleanup(receive.close)
+        self.addCleanup(send.close)
+        process = context.Process(target=worker, args=(*before_pipe, send, *after_pipe))
+        started = False
+
+        def cleanup():
+            if started:
+                if process.is_alive():
+                    process.kill()
+                process.join(5)
+            process.close()
+
+        self.addCleanup(cleanup)
+        process.start()
+        started = True
+        send.close()
+        try:
+            self.assertTrue(receive.poll(6), "The writer did not reach the publication point")
+            self.assertEqual(receive.recv(), "target_published")
+        finally:
+            receive.close()
+        process.kill()
+        process.join(5)
+        self.assertEqual(process.exitcode, -signal.SIGKILL)
+
+    def test_scoped_write_waits_for_the_vault_lock(self):
+        args = ("--write", "--scoped-writer", "--scope", SCOPE, "--lock-timeout", "0.2", "create",
+                "--path", f"{SCOPE}/L.md", "--type", "research", "--title", "L", "--register")
+        with SafeWriter(self.repo, self.full).session():
+            blocked = self.cli(*args)
+        self.assertEqual(blocked.returncode, 2, blocked.stderr)
+        self.assertEqual(json.loads(blocked.stderr)["error"], "lock_timeout")
+        self.assertEqual(self.files(), [])
+        done = self.cli(*args)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.files(), [f"{SCOPE}/L.md"])
+
+    def test_file_created_by_obsidian_at_the_same_moment_is_never_replaced(self):
+        destination = self.root / SCOPE / "Race.md"
+        foreign = "# Written in Obsidian\n".encode()
+
+        def obsidian_wins(parent, temporary, name):
+            destination.write_bytes(foreign)
+            _rename_noreplace(parent, temporary, name)
+
+        with patch("knowledge_service.write_storage._rename_noreplace", side_effect=obsidian_wins):
+            with self.assertRaises(WriteFailure) as failed:
+                self.writer.create_note(f"{SCOPE}/Race.md", kind="research", title="Race", register=True)
+        self.assertEqual(failed.exception.code, "already_exists")
+        self.assertEqual(destination.read_bytes(), foreign)
+        self.assertEqual([entry.name for entry in (self.root / SCOPE).iterdir()], ["Race.md"])
+
+    def test_scoped_recover_completes_its_own_interrupted_archive(self):
+        created = self.create()
+        target = f"{ARCHIVE}/A.md"
+        self.crash(scoped_crash_worker, (self.root, self.obsidian, created.path, created.revision, target))
+        engine = RecoveryEngine(self.repo, self.scoped)
+        self.assertEqual(engine.status().state, "complete_move")
+        self.assertEqual(engine.recover().state, "completed")
+        self.assertEqual(self.files(), [target])
+        self.assertEqual(engine.recover().state, "clean")
+
+    def test_scoped_recover_refuses_a_move_outside_its_scopes(self):
+        root, raw = initialise(self.base / "foreign")
+        self.crash(crash_worker, (root, sha256(raw).hexdigest(), "target_published"), ("archive",))
+        repository = fixture_repository(root)
+        before = {path: (root / path).read_bytes() for path in (SOURCE, TARGET)}
+        scoped = WritePolicy(enabled=True, scopes=("01_ideas/agent-feeds",))
+        with self.assertRaises(WriteFailure) as failed:
+            RecoveryEngine(repository, scoped).recover()
+        self.assertEqual(failed.exception.code, "scope_denied")
+        self.assertEqual({path: (root / path).read_bytes() for path in (SOURCE, TARGET)}, before)
+        normal = RecoveryEngine(repository, WritePolicy(enabled=True, external_writers_stopped=True))
+        self.assertEqual(normal.status().state, "complete_move")
+        self.assertEqual(normal.recover().state, "completed")
 
 
 if __name__ == "__main__":
