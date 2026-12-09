@@ -277,7 +277,7 @@ class WriteServiceTests(unittest.TestCase):
         self.assertEqual((self.root / path1).read_bytes(), (self.root / path2).read_bytes())
 
     def test_create_metadata_reads_mapping_once(self):
-        result = self.writer.create_note(PATH, kind="idea", title="Shift", metadata=_ShiftingMapping())
+        self.writer.create_note(PATH, kind="idea", title="Shift", metadata=_ShiftingMapping())
         snap = self.repo.read_snapshot(PATH)
         self.assertEqual(snap.metadata.tags, ["a"])
         self.assertNotEqual(snap.metadata.id, "forged-id")
@@ -292,30 +292,55 @@ class WriteServiceTests(unittest.TestCase):
         def failing(*_args, **_kwargs):
             raise AssertionError("new_uuid must not be called")
 
-        for meta in ({"id": "x"}, {"status": "archived"}, {"tags": 1}):
+        cases = (
+            ({"id": "x"}, "immutable_field"),
+            ({"status": "archived"}, "archive_out_of_scope"),
+            ({"tags": 1}, "invalid_input"),
+        )
+        for meta, code in cases:
             with self.subTest(meta=meta):
                 writer = NoteWriter(
                     self.repo, WritePolicy(enabled=True, external_writers_stopped=True), new_uuid=failing,
                 )
-                with mock.patch("knowledge_service.write_service._catalog", side_effect=AssertionError("catalog must not be called")):
-                    with self.assertRaises(WriteFailure) as failed:
-                        writer.create_note(PATH, kind="idea", title="X", register=True, metadata=meta)
-                if meta == {"id": "x"}:
-                    self.assertEqual(failed.exception.code, "immutable_field")
-                elif meta == {"status": "archived"}:
-                    self.assertEqual(failed.exception.code, "archive_out_of_scope")
-                else:
-                    self.assertEqual(failed.exception.code, "invalid_input")
+                blocked = mock.patch(
+                    "knowledge_service.write_service._catalog", side_effect=AssertionError("catalog must not be called"),
+                )
+                with blocked, self.assertRaises(WriteFailure) as failed:
+                    writer.create_note(PATH, kind="idea", title="X", register=True, metadata=meta)
+                self.assertEqual(failed.exception.code, code)
                 self.assertFalse((self.root / PATH).exists())
 
     def test_create_metadata_accepts_null_value(self):
         (self.root / "02_projects").mkdir(exist_ok=True)
-        result = self.writer.create_note(
+        self.writer.create_note(
             "02_projects/P.md", kind="project", title="P", metadata={"target_date": None, "tags": ["p"]},
         )
         snap = self.repo.read_snapshot("02_projects/P.md")
         self.assertEqual(snap.metadata.tags, ["p"])
         self.assertEqual(snap.state, NoteState.DRAFT)
+
+    def test_patch_reads_mapping_once(self):
+        created = self.writer.create_note(PATH, kind="idea", title="Initial")
+        self.writer.patch_note(PATH, created.revision, _ShiftingMapping())
+        snap = self.repo.read_snapshot(PATH)
+        self.assertEqual(snap.metadata.tags, ["a"])
+        self.assertNotEqual(snap.metadata.id, "forged-id")
+
+    def test_patch_rejects_str_subclass_key(self):
+        created = self.writer.create_note(PATH, kind="idea", title="Initial")
+        before = (self.root / PATH).read_bytes()
+        with self.assertRaises(WriteFailure) as failed:
+            self.writer.patch_note(PATH, created.revision, {_AliasKey("id"): "forged"})
+        self.assertEqual(failed.exception.code, "immutable_field")
+        self.assertEqual((self.root / PATH).read_bytes(), before)
+
+    def test_patch_rejects_non_mapping(self):
+        created = self.writer.create_note(PATH, kind="idea", title="Initial")
+        before = (self.root / PATH).read_bytes()
+        with self.assertRaises(WriteFailure) as failed:
+            self.writer.patch_note(PATH, created.revision, ["title"])
+        self.assertEqual(failed.exception.code, "invalid_input")
+        self.assertEqual((self.root / PATH).read_bytes(), before)
 
 
 if __name__ == "__main__":

@@ -141,7 +141,10 @@ class NoteWriter:
         with self.storage.session(dry_run=dry_run) as session:
             origin, snapshot = self._read(session, path, expected_revision)
             fields = self._fields(snapshot)
-            if any(key not in _EDITABLE for key in changes):
+            if not isinstance(changes, Mapping):
+                raise WriteFailure("invalid_input", "Patch must be an object", path=path)
+            changes = dict(changes)
+            if any(type(key) is not str or key not in _EDITABLE for key in changes):
                 raise WriteFailure("immutable_field", "Patch can only change declared, editable note fields", path=path)
             if changes.get("status") == "archived":
                 raise WriteFailure("archive_out_of_scope", "Archive status is unavailable in Phase 2", path=path)
