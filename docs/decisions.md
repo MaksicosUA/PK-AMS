@@ -1,69 +1,69 @@
-# Knowledge Service · погоджені архітектурні рішення
+# Knowledge Service · agreed architecture decisions
 
-## Рішення для MVP
+## MVP decisions
 
-1. Markdown у Knowledge Vault є єдиним джерелом істини для вмісту, метаданих та ідентичності нотатки. Каталог і граф зв’язків можна відтворити з файлів.
-2. Сервіс реалізується на Python 3.12+ з Pydantic v2 та ruamel.yaml. Локальний файловий адаптер починається з Linux.
-3. Реєстрація генерує UUIDv4 для нових ID. Наявні ідентифікатори читаються як непрозорі рядки.
-4. Початковий режим доступу — лише читання. Запис дозволяється лише в явно активованому ексклюзивному режимі.
-5. Вилучення з активного набору відбувається через архівування. Архів зберігає початковий тип, ID і текст.
-6. Міграція legacy-нотаток потребує окремого погодження. Відсутність версії не є приводом автоматично доповнювати файл.
-7. Код, тестові фікстури та майбутній службовий стан розміщуються поза Knowledge Vault.
-8. MCP, FastAPI, RAG та SeekRelay підключатимуться після базового MVP через адаптери до спільних сервісних сценаріїв.
+1. Markdown in the Knowledge Vault is the single source of truth for the content, metadata and identity of a note. The catalogue and the link graph can be rebuilt from the files.
+2. The service is written in Python 3.12+ with Pydantic v2 and ruamel.yaml. The local file adapter starts with Linux.
+3. Registration generates a UUIDv4 for new IDs. Existing identifiers are read as opaque strings.
+4. The default access mode is read-only. Writes are allowed only in an explicitly activated exclusive mode.
+5. Removal from the active set happens through archiving. The archive keeps the original type, the ID and the text.
+6. Migrating legacy notes needs a separate approval. A missing version is no reason to fill in a file automatically.
+7. Code, test fixtures and future service state live outside the Knowledge Vault.
+8. MCP, FastAPI, RAG and SeekRelay will be connected after the base MVP, through adapters to shared service scenarios.
 
-## Межі Phase 1
+## Phase 1 scope
 
-Phase 1 охоплює конфігурацію коренів, моделі дев’яти типів, безпечне читання і валідацію YAML, ревізії SHA-256, каталог, базові посилання й backlinks, аудит та локальний CLI. Тести використовують синтетичні каталоги. Реальний Vault використовується для фінального аудиту в режимі читання.
+Phase 1 covers root configuration, models of nine note types, safe reading and YAML validation, SHA-256 revisions, the catalogue, basic links and backlinks, the audit and a local CLI. Tests use synthetic directories. The real vault is used for the final audit in read-only mode.
 
-Корінь Obsidian задає простір імен посилань, а `knowledge_root` задає межу доступу. Джерела шаблонів, вкладення та службова документація можуть бути цілями посилань, але виключені з каталогу нотаток і перевірки YAML 1.0. Порожній ID активної валідної нотатки означає стан draft. Невідома рядкова версія отримує окрему діагностику. Посилання перевіряються локально.
+The Obsidian root defines the link namespace, and `knowledge_root` defines the access boundary. Template sources, attachments and service documentation can be link targets but are excluded from the note catalogue and the YAML 1.0 check. An empty ID of an active valid note means the draft state. An unknown string version gets its own diagnostic. Links are checked locally.
 
-## Межі Phase 2
+## Phase 2 scope
 
-Phase 2 додає створення нотатки, редагування визначених полів, заміну Markdown-тіла та реєстрацію ID. Оператор має зупинити Obsidian, синхронізацію та всі інші записувачі до активації Write Mode. Блокування `flock` діє між процесами сервісу на одному Linux-хості. Під час запуску воно береться на дескрипторі самого кореневого каталогу Vault, тому збігається для всіх процесів і не вимагає файла блокування.
+Phase 2 adds note creation, editing of defined fields, replacing the Markdown body and ID registration. The operator must stop Obsidian, sync and all other writers before activating Write Mode. The `flock` lock works between the service's processes on one Linux host. At start it is taken on the descriptor of the vault root directory itself, so it is the same for all processes and needs no lock file.
 
-Оновлення вимагає точної SHA-256 ревізії. Запис використовує ексклюзивний тимчасовий файл в цільовому каталозі, `fsync` файла й каталогу, `renameat2(RENAME_NOREPLACE)` для створення і `os.replace` для оновлення. При невизначеному результаті оператор перечитує фактичну ревізію перед повторною дією. Попередній перегляд не створює файлів і не резервує згенерований ID.
+An update requires the exact SHA-256 revision. A write uses an exclusive temporary file in the target directory, `fsync` of the file and the directory, `renameat2(RENAME_NOREPLACE)` for creation and `os.replace` for updates. On an uncertain result the operator reads the actual revision again before repeating the action. A preview creates no files and does not reserve the generated ID.
 
-Архівні та legacy-нотатки в цьому етапі доступні для читання. Архівування й переміщення з журналом відновлення належать Phase 3. Усі тести запису запускаються на ізольованих фікстурах.
+Archived and legacy notes are read-only in this phase. Archiving and moves with a recovery journal belong to Phase 3. All write tests run on isolated fixtures.
 
-## Межі Phase 3
+## Phase 3 scope
 
-- Архівування та повернення захищені очікуваною ревізією джерела. Ціль публікується без перезапису. Команда логічного видалення делегує архівуванню.
-- До переміщення перевіряються ID, різновиди написання шляху та зміни розв’язання посилань. Зміни backlinks потребують окремого погодженого редагування.
-- Довговічний намір фіксується до появи цільової нотатки. Байти та ідентичність цілі перевіряються перед прибиранням джерела. Приватний журнал за межами Obsidian містить один незавершений запис на Vault та термінальні записи історії.
-- Recovery повторно оцінює файлові стани, а перед прибиранням джерела також зв’язки та ID. За розбіжності лишаються всі файли й чинний намір для ручної перевірки.
-- Режим Write Mode і зупинка сторонніх записувачів потрібні для Archive, Restore і Recover. Попередній перегляд та Recovery Status виконуються в режимі читання.
+- Archiving and restoring are protected by the expected revision of the source. The target is published without overwriting. The logical delete command delegates to archiving.
+- Before a move, the ID, path spelling variants and changes in link resolution are checked. Changes to backlinks need a separate approved edit.
+- A durable intent is recorded before the target note appears. The target's bytes and identity are checked before the source is removed. A private journal outside Obsidian holds one unfinished record per vault plus terminal history records.
+- Recovery re-evaluates file states and, before removing the source, also links and IDs. On a mismatch all files and the current intent are kept for a manual check.
+- Write Mode and stopped external writers are required for Archive, Restore and Recover. Preview and Recovery Status run read-only.
 
-## Межі Phase 4
+## Phase 4 scope
 
-- Пошукова проєкція та граф будуються в пам’яті з того самого аудиту Markdown. Кожен запуск CLI формує свіжий read-only зріз і повертає аудитну діагностику разом із результатами.
-- Пошук використовує Unicode NFC, casefold, уніфікацію апострофів, точні слова та фіксовані ваги. Фільтри комбінуються через AND. Для пагінації за незмінного зрізу застосовуються оцінка і стабільний порядок шляхів.
-- Граф включає фактичні посилання з аудиту. Для обходу й визначення сиріт зараховуються підтверджені зв’язки між видимими нотатками. Архів прихований за замовчуванням, legacy зберігає ідентифікацію за шляхом.
-- Обхід має обмеження глибини, вузлів і сторінки ребер. Неоднозначні та нерозв’язані ребра позначаються й доступні для пагінації. Контекст проєкту окремо обмежує символи Markdown-уривків.
-- Постійні індекси, мережеві адаптери та автоматичне створення семантичних зв’язків належать окремим погодженим етапам.
+- The search projection and the graph are built in memory from the same Markdown audit. Every CLI run forms a fresh read-only snapshot and returns the audit diagnostics together with the results.
+- Search uses Unicode NFC, casefolding, unified apostrophes, exact words and fixed weights. Filters are combined with AND. Pagination over an unchanged snapshot uses the score and a stable path order.
+- The graph includes actual links from the audit. Traversal and orphan detection count confirmed links between visible notes. The archive is hidden by default; legacy notes keep identification by path.
+- Traversal is limited in depth, nodes and edge pages. Ambiguous and unresolved edges are marked and can be paged. Project context separately limits the characters of Markdown excerpts.
+- Persistent indexes, network adapters and automatic creation of semantic links belong to separate approved stages.
 
-## Межі Phase 4.1
+## Phase 4.1 scope
 
-- Унікальність ID перевіряється за повним стабільним інвентарем. Якщо унікальність неможливо підтвердити, адресація за ID та змістовний запис зареєстрованої нотатки блокуються. Явне читання за шляхом лишається доступним. Відомий ID невалідної нотатки резервується, а відомий конфлікт повертається окремим кодом.
-- Аудит читає стан recovery й повертає безпечний структурований статус. Pending, ручний перегляд або неможливість перевірки мають ненульовий результат. Лише спеціалізована операція recovery може змінити журнал.
-- Create та Move перевіряють зміну цілі існуючих посилань спільними правилами розв’язання. Аудит і запити розрізняють файловий стан ребра й валідність його типу. Відхилене ребро лишається доказом, а фактична legacy-ціль має явну ознаку непідтвердженого типу.
-- Захисні ліміти серверного процесу, авторизація за ресурсами й профіль інструментів агентів зафіксовані як окремий проєкт. Підключення до реального Vault потребує перевірки реалізованих механізмів і окремого погодження.
+- ID uniqueness is checked against a complete, stable inventory. If uniqueness cannot be confirmed, addressing by ID and content writes to a registered note are blocked. An explicit read by path stays available. A known ID of an invalid note is reserved, and a known conflict is returned with its own code.
+- The audit reads the recovery state and returns a safe structured status. Pending, manual review or an impossible check give a non-zero result. Only the dedicated recovery operation may change the journal.
+- Create and Move check whether existing links would change their target, using shared resolution rules. The audit and queries distinguish the file state of an edge from the validity of its type. A rejected edge stays as evidence, and an actual legacy target carries an explicit "unconfirmed type" mark.
+- Protective limits of a server process, per-resource authorization and the agent tool profile are recorded as a separate design. Connecting to a real vault needs a check of the implemented mechanisms and a separate approval.
 
-## Межі Phase 4.2
+## Phase 4.2 scope
 
-- Канонічна адреса журналу та його прив’язка до Knowledge Vault збережені. Читання журналу не залежить від дозволу створювати його в цьому розташуванні. Створення й оновлення журналу та зміни Vault вимагають, щоб журнал перебував поза налаштованим коренем Obsidian.
-- Типізований зв’язок потребує валідних метаданих джерела. Аудит зберігає відхилений YAML-зв’язок і діагностику, а граф і пошук виключають його з членства. Фактичні Markdown-посилання лишаються навігаційними даними.
-- Каталог відокремлює вкладені Python-метадані копіюванням при створенні й читанні та повертає read-only мапи. Перебудова графа й пошуку використовує новий зріз. Підхід зберігає типи YAML і round-trip сценарії запису.
+- The canonical journal address and its binding to the Knowledge Vault are kept. Reading the journal does not depend on permission to create it at that location. Creating and updating the journal and changing the vault require the journal to be outside the configured Obsidian root.
+- A typed link needs valid source metadata. The audit keeps a rejected YAML link and its diagnostic, and the graph and search exclude it from membership. Actual Markdown links stay as navigation data.
+- The catalogue separates nested Python metadata by copying on creation and on read, and returns read-only maps. Rebuilding the graph and search uses a new snapshot. This keeps YAML types and round-trip write scenarios.
 
-## Phase 5.0 · Підготовка локального релізу
+## Phase 5.0 · Preparing the local release
 
-- Stable Local Core MVP фіксується на незалежно перевіреному ядрі v0.4.2. Релізна підготовка охоплює документацію, перевірку wheel і незалежний план резервування.
-- Програмний репозиторій і приватний Knowledge Vault мають окремі межі Git та окремі резервні копії. Репозиторій програми формується за явним переліком файлів.
+- The Stable Local Core MVP is fixed on the independently verified v0.4.2 core. Release preparation covers documentation, a wheel check and an independent backup plan.
+- The program repository and the private Knowledge Vault have separate Git boundaries and separate backups. The program repository is assembled from an explicit list of files.
 
-## Agent Feeds · A2 · Режим обмеженого записувача
+## Agent Feeds · A2 · Scoped writer mode
 
-- `create --metadata` задає редаговані поля стандарту в одній атомарній операції з `create` і `--register`. Валідація збігається з `patch`. Вхідний об’єкт копіюється один раз, а ключі мають бути саме рядками, тому змінний `Mapping` не може пройти перевірку з одними ключами й записати інші. Те саме правило застосовано до `patch`.
-- `--scoped-writer` дозволяє запис при відкритому Obsidian лише для операцій, які не змінюють наявних нотаток: створення нових файлів у папках `*/agent-feeds/**`, архівування їх у `09_archive/agent-feeds/**` і recovery власних перенесень. Решта команд повертає `scope_denied`.
-- Межу перевіряють два шари: команди сервісів і CLI та сесія запису перед кожною файловою операцією. Другий шар не дає новій команді чи помилці в сервісі обійти правило.
-- Папки порівнюються посегментно з урахуванням регістру. Символьні й жорсткі посилання, `..` та вихід за межі Vault відхиляє наявний шар читання.
-- Перенесення не переписує посилань. Машинні нотатки посилаються одна на одну за іменем файла, а посилання з повним шляхом блокує архівування.
-- Режим Single Writer лишається обов’язковим для всіх інших записів у Vault.
+- `create --metadata` sets the standard's editable fields in one atomic operation with `create` and `--register`. Validation is the same as for `patch`. The input object is copied once and keys must be actual strings, so a mutable `Mapping` cannot pass validation with one key set and write another. The same rule applies to `patch`.
+- `--scoped-writer` allows writes while Obsidian is open, only for operations that do not change existing notes: creating new files in `*/agent-feeds/**`, archiving them into `09_archive/agent-feeds/**` and recovery of its own moves. All other commands return `scope_denied`.
+- Two layers check the boundary: the service commands and CLI, and the write session before every file operation. The second layer keeps a new command or a service bug from bypassing the rule.
+- Folders are compared segment by segment, case-sensitively. Symbolic and hard links, `..` and leaving the vault are rejected by the existing read layer.
+- A move does not rewrite links. Machine notes link to each other by file name, and a full-path link blocks archiving.
+- Single Writer mode stays mandatory for all other writes to the vault.

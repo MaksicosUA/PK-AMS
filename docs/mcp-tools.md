@@ -1,23 +1,23 @@
-# Інструменти MCP · Phase 5.1.3
+# MCP tools · Phase 5.1.3
 
-SDK публікує JSON Schema вхідних і вихідних структур кожного інструмента. Успішна відповідь має `structuredContent` і сумісну JSON-копію в текстовому блоці. Ознака `untrusted_content: true` стосується всього успішного результату. Метадані обмежено полями ідентифікації, типу й стану. Ревізія SHA-256 належить дозволеній синтетичній проєкції.
+The SDK publishes the JSON Schema of each tool's input and output structures. A successful answer has `structuredContent` and a compatible JSON copy in a text block. The `untrusted_content: true` flag applies to the whole successful result. Metadata is limited to identification, type and state fields. The SHA-256 revision belongs to the allowed synthetic projection.
 
-| Інструмент | Параметри | Відповідь |
+| Tool | Parameters | Answer |
 | --- | --- | --- |
-| `get_note` | `path` або `id`, `max_chars` | Безпечний заголовок, стан, ревізія й обмежений текст. |
-| `list_notes` | `limit`, `offset` | Сторінка видимих нотаток, загальна видима кількість і наступний зсув. |
-| `search_notes` | `query`, `type`, `status`, `tags`, `project`, `limit`, `offset` | Ранжовані збіги й уривки дозволеного тексту. |
-| `get_project_context` | `note`, `depth`, `limit`, `edge_limit`, `edge_offset`, `max_chars` | Проєкт, ролі видимих документів, уривки й ребра між поверненими документами. |
-| `get_related_notes` | `note`, `depth`, `limit`, `edge_limit`, `edge_offset` | Вузли від вибраної нотатки, відстані та ребра між поверненими вузлами. |
-| `get_backlinks` | `path` або `id`, `limit`, `offset` | Сторінка дозволених вхідних ребер. |
-| `get_knowledge_graph` | Необов’язковий `note`, `limit`, `edge_limit`, `edge_offset`, `depth` із коренем | Граф дозволених вузлів або обмежений обхід від кореня. |
+| `get_note` | `path` or `id`, `max_chars` | A safe title, state, revision and limited text. |
+| `list_notes` | `limit`, `offset` | A page of visible notes, the total visible count and the next offset. |
+| `search_notes` | `query`, `type`, `status`, `tags`, `project`, `limit`, `offset` | Ranked matches and snippets of the allowed text. |
+| `get_project_context` | `note`, `depth`, `limit`, `edge_limit`, `edge_offset`, `max_chars` | The project, the roles of visible documents, snippets and edges between the returned documents. |
+| `get_related_notes` | `note`, `depth`, `limit`, `edge_limit`, `edge_offset` | Nodes from the chosen note, distances and edges between the returned nodes. |
+| `get_backlinks` | `path` or `id`, `limit`, `offset` | A page of allowed incoming edges. |
+| `get_knowledge_graph` | Optional `note`, `limit`, `edge_limit`, `edge_offset`, `depth` with a root | A graph of allowed nodes or a limited walk from the root. |
 
-Кожен інструмент підтримує `include_archived`. Архів доступний лише за наявності `--allow-archived` у довіреному запуску й запиту з `include_archived: true`. Параметри `note` і `project` приймають об’єкт з рівно одним непорожнім `path` або `id`. Друге поле можна пропустити або передати як `null`. Числовий `depth` у графі потребує об’єкта `note`. Опублікована схема й runtime перевіряють ці залежності. Шлях є точним відносним POSIX-іменем. Порожні та приховані сегменти, зворотна коса риска, керівні символи та знаки `%`, `:`, `#`, `?` відхиляються. Належність шляху чи ID до дозволеної проєкції перевіряється під час запиту. У всіх шести схемах із селектором `id` потрібен канонічний UUIDv4 із рівно 36 символів, малими латинськими літерами й дефісами. Пробіли та кінці рядків відхиляються. Невідомі поля відхиляються. Для цілих параметрів надсилайте значення на кшталт `2`. Сувора серверна валідація відхиляє `2.0`, хоча загальний JSON Schema валідатор може прийняти його як ціле число. [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12/json-schema-validation)
+Every tool supports `include_archived`. The archive is available only with `--allow-archived` in the trusted launch and a request with `include_archived: true`. The `note` and `project` parameters take an object with exactly one non-empty `path` or `id`; the other field can be omitted or passed as `null`. A numeric `depth` in the graph requires a `note` object. Both the published schema and the runtime check these dependencies. A path is an exact relative POSIX name. Empty and hidden segments, a backslash, control characters and the characters `%`, `:`, `#`, `?` are rejected. Whether a path or ID belongs to the allowed projection is checked during the request. In all six schemas with an `id` selector, a canonical UUIDv4 of exactly 36 characters, lowercase Latin letters and hyphens, is required. Spaces and line ends are rejected, and so are unknown fields. For integer parameters, send values like `2`: the strict server validation rejects `2.0`, although a generic JSON Schema validator may accept it as an integer. [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12/json-schema-validation)
 
-У пошуку `status` обирається з переліку статусів ядра, включно з `archived`. У тезі дозволено один необов’язковий початковий `#`. Тег має бути непорожнім, без пробілів і керівних символів. Runtime додатково відхиляє повністю числові Unicode-теги. Порожній або пробільний `query` повертає добірку за фільтрами. Для текстового пошуку потрібні слова, щонайбільше 64, визначені токенізатором ядра. Схема відхиляє непорожні ASCII-запити без літер чи цифр. Unicode-класи й межі токенізатора остаточно перевіряє runtime.
+In search, `status` is chosen from the core's list of statuses, including `archived`. A tag may have one optional leading `#`. A tag must be non-empty, without spaces or control characters. The runtime also rejects fully numeric Unicode tags. An empty or blank `query` returns a selection by filters. A text search needs words, at most 64, as defined by the core tokenizer. The schema rejects non-empty ASCII queries without letters or digits; the runtime makes the final check of Unicode classes and tokenizer boundaries.
 
-Наприклад, `get_project_context` можна викликати з `{"note":{"path":"02_projects/Alpha.md"},"depth":1,"max_chars":500}`. Для читання за ID беріть значення, повернене дозволеним `list_notes`.
+For example, `get_project_context` can be called with `{"note":{"path":"02_projects/Alpha.md"},"depth":1,"max_chars":500}`. For a read by ID, take a value returned by an allowed `list_notes`.
 
-Коди помилок інструментів — `invalid_arguments`, `not_found`, `tool_unavailable`, `busy`, `timeout`, `limit_exceeded` та `unavailable`. Прихована й відсутня цілі дають однаковий `not_found`. Відповідь з `limit_exceeded` пропонує меншу сторінку або контекст. `busy` означає заповнення FIFO. Час очікування в FIFO входить до бюджету `timeout`. Протокольна помилка `1001` виникає окремо при помірному перевищенні частоти фреймів і корелюється з ID запиту. [MCP Error Codes](https://modelcontextprotocol.io/specification/2026-07-28/basic#error-codes)
+Tool error codes: `invalid_arguments`, `not_found`, `tool_unavailable`, `busy`, `timeout`, `limit_exceeded` and `unavailable`. A hidden and a missing target give the same `not_found`. A `limit_exceeded` answer suggests a smaller page or context. `busy` means the FIFO is full. Waiting time in the FIFO counts towards the `timeout` budget. Protocol error `1001` occurs separately on a moderate excess of the frame rate and is correlated with the request ID. [MCP Error Codes](https://modelcontextprotocol.io/specification/2026-07-28/basic#error-codes)
 
-Граничні значення описано в [документації безпеки](mcp-security.md).
+Limit values are described in the [security documentation](mcp-security.md).

@@ -1,3 +1,3 @@
-# Резервне копіювання Knowledge Service
+# Knowledge Service backups
 
-[Актуальний план резервування й відновлення](backup-and-recovery.md)
+[Current backup and recovery plan](backup-and-recovery.md)

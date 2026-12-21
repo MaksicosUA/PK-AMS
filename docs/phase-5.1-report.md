@@ -1,35 +1,35 @@
-# Phase 5.1 · Перевірка локального MCP
+# Phase 5.1 · Local MCP check
 
-**5 грудня 2026 · Готовий до незалежного рев’ю на синтетичному Vault.** Робоча гілка `feature/mcp-readonly` базується на `e02226bf8c38435c5468516b794f1f593a869f1f` (`v0.4.2`). Базові 19 модулів і 15 тестових файлів без змін. Збірка гілки має окрему версію `0.4.3.dev0`.
+**5 December 2026 · Ready for an independent review on a synthetic vault.** The working branch `feature/mcp-readonly` is based on `e02226bf8c38435c5468516b794f1f593a869f1f` (`v0.4.2`). The base 19 modules and 15 test files are unchanged. The branch build has its own version `0.4.3.dev0`.
 
-## Готовність
+## Readiness
 
-- Є сім read-only інструментів поверх наявних сервісів, з типізованими схемами та двома форматами видачі для SDK-клієнтів. [Архітектура](mcp-architecture.md) · [Інструменти](mcp-tools.md)
-- Успішні SDK lifecycle тести охоплюють legacy initialize та discovery 2026-07-28. Приклади запуску Claude Code і Codex наведено в архітектурі. Глобальні налаштування клієнтів не змінювалися. Сумісність перевірено офіційним SDK-клієнтом.
-- Реальний Vault не підключався. Встановлений адаптер відхилив його шлях як опцію кореня, грант нотатки та грант проєкту. Фікстурні тести підтвердили відмову для зовнішнього шляху, символічного посилання та невідомих полів, однакову відповідь для відсутньої й прихованої цілі, відсікання прихованих даних до індексації та повторну перевірку перед видачею.
-- Тести меж підтвердили обмеження фреймів, частоти, розміру відповіді, глибини й паралельності, завершення worker за скасуванням і тайм-аутом та блокування файлових мутацій і TCP bind. Запити на запис і ресурси відхилено. Недовірені інструкції лишилися текстом. [Межа безпеки](mcp-security.md)
+- Seven read-only tools on top of the existing services, with typed schemas and two output formats for SDK clients. [Architecture](mcp-architecture.md) · [Tools](mcp-tools.md)
+- Successful SDK lifecycle tests cover the legacy initialize and discovery of 2026-07-28. Examples of running it from Claude Code and Codex are in the architecture document. Global client settings were not changed. Compatibility was checked with the official SDK client.
+- No real vault was connected. The installed adapter rejected its path as a root option, a note grant and a project grant. Fixture tests confirmed a refusal for an external path, a symbolic link and unknown fields, the same answer for a missing and a hidden target, hidden data cut off before indexing, and a re-check before output.
+- Boundary tests confirmed the limits on frames, rate, response size, depth and concurrency, worker termination on cancel and timeout, and the block on file mutations and TCP bind. Write and resource requests were refused. Untrusted instructions stayed text. [Security boundary](mcp-security.md)
 
-## Відтворювані перевірки
+## Reproducible checks
 
-| Перевірка | Підсумок |
+| Check | Result |
 | --- | --- |
-| Тести з вихідного коду | 123 із 123, з них 98 попередніх і 25 нових. 54,691 с. |
-| Тести зі свіжо встановленого wheel з extra `mcp` | 123 із 123, без `PYTHONPATH=src`. 70,288 с. |
-| Пакет | Офлайн-збірка wheel, перевірка сумісності встановлених залежностей пройшла. CPython 3.12.3, Linux x86_64. |
-| Залежності | Офіційний SDK зафіксовано як `mcp==2.3.0`. Серед 31 перевіреної пари пакета й версії PyPI збігів у OSV не отримано. |
+| Tests from the source tree | 123 of 123: 98 earlier and 25 new. 54.691 s. |
+| Tests from a freshly installed wheel with the `mcp` extra | 123 of 123, without `PYTHONPATH=src`. 70.288 s. |
+| Package | Offline wheel build; the compatibility check of installed dependencies passed. CPython 3.12.3, Linux x86_64. |
+| Dependencies | The official SDK is pinned as `mcp==2.3.0`. Among 31 checked PyPI package and version pairs, OSV returned no matches. |
 
-SHA-256 wheel — `3b6d5b9ea6850c14078b2abc294b12d671d54be15041e62e797febf6708eae37`. [Команди перевірки](mcp-testing.md) · [SDK](https://pypi.org/project/mcp/2.3.0/) · [OSV](https://osv.dev/)
+Wheel SHA-256: `3b6d5b9ea6850c14078b2abc294b12d671d54be15041e62e797febf6708eae37`. [Check commands](mcp-testing.md) · [SDK](https://pypi.org/project/mcp/2.3.0/) · [OSV](https://osv.dev/)
 
-## Продуктивність
+## Performance
 
-Установлений wheel, локальний STDIO, офіційний клієнт у legacy-режимі. 12 послідовних вимірювань на кожен інструмент і розмір. Час запиту включає новий worker, побудову дозволеної проєкції, операцію ядра та серіалізацію. Окремий стовпчик показує один запуск сервера разом із handshake та списком інструментів. Оцінки p95 за методом найближчого рангу на 12 вимірюваннях відповідають найповільнішому з них.
+Installed wheel, local STDIO, the official client in legacy mode. 12 sequential measurements per tool and size. Request time includes a new worker, building the allowed projection, the core operation and serialization. A separate column shows one server start together with the handshake and the tool list. With 12 measurements, the nearest-rank p95 equals the slowest one.
 
-| Видимі нотатки | Старт і список, мс | Читання p50 / p95, мс | Пошук p50 / p95, мс | Граф p50 / p95, мс |
+| Visible notes | Start and list, ms | Read p50 / p95, ms | Search p50 / p95, ms | Graph p50 / p95, ms |
 | ---: | ---: | ---: | ---: | ---: |
 | 4 | 1353.0 | 473.8 / 560.5 | 469.9 / 516.7 | 497.9 / 573.4 |
 | 54 | 1229.9 | 619.0 / 694.0 | 649.0 / 690.0 | 597.3 / 613.5 |
 | 204 | 1231.6 | 952.3 / 990.9 | 920.2 / 989.1 | 858.6 / 919.0 |
 
-## Межі висновку
+## Limits of the conclusion
 
-Перевірено лише вбудовані синтетичні дані. Linux Landlock ABI 4 потрібен під час запуску. Область фіксується на час життя процесу, зміна дозволів потребує перезапуску. Короткоживучий worker дає жорстке завершення запиту й відсутність міжзапитного кешу, а його запуск додає затримку. Вимірювання стосуються одного локального сеансу. Підключення реального Vault, FastAPI чи мережевого транспорту потребують окремого етапу й рішення безпеки.
+Only the built-in synthetic data was checked. Linux Landlock ABI 4 is required at start. The scope is fixed for the life of the process; changing permissions needs a restart. A short-lived worker gives a hard end to each request and no cache between requests, but starting it adds latency. The measurements concern one local session. Connecting a real vault, FastAPI or a network transport needs a separate stage and a security decision.

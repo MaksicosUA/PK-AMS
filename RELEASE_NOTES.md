@@ -1,34 +1,34 @@
 # PK & AMS Knowledge Service v0.4.2 · Release Notes
 
-**Stable Local Core MVP · 5 грудня 2026**
+**Stable Local Core MVP · 5 December 2026**
 
-v0.4.2 — стабільне локальне ядро для PK & AMS. Markdown і YAML 1.0 залишаються джерелом істини. Початковий режим доступу — лише читання. Фінальний незалежний огляд дав **GO для Stable Local Core MVP**.
+v0.4.2 is the stable local core of PK & AMS. Markdown and YAML 1.0 stay the source of truth. The default access mode is read-only. The final independent review gave a **GO for the Stable Local Core MVP**.
 
-## Що доступно
+## What is available
 
-- Читання й аудит дев’яти типів нотаток, ревізії SHA-256, перевірка ID, посилань і backlinks. Legacy-нотатки доступні за шляхом.
-- Повнотекстовий Unicode-пошук, фільтри, пагінація, граф знань і контекст проєкту. Архів виключений за замовчуванням.
-- Керований локальний запис із перевіркою ревізії. Архівування й повернення перевіряють посилання та використовують довговічний журнал recovery.
+- Reading and auditing nine note types, SHA-256 revisions, checks of IDs, links and backlinks. Legacy notes are available by path.
+- Full-text Unicode search, filters, pagination, the knowledge graph and project context. The archive is excluded by default.
+- Guarded local writes with a revision check. Archiving and restoring check links and use a durable recovery journal.
 
-## Що стабілізовано у v0.4.2
+## What was stabilized in v0.4.2
 
-- Чистий вкладений Vault підтримує читання за ID. Незавершений, недоступний чи пошкоджений журнал і далі блокує адресацію за ID.
-- Невалідний YAML-зв’язок лишається видимим в аудиті й графі та не зараховується до підтвердженого членства.
-- Вкладені метадані ізольовані від об’єктів виклику, а каталог звіряє шлях і ID.
+- A clean nested vault supports reads by ID. An unfinished, unavailable or damaged journal still blocks addressing by ID.
+- An invalid YAML link stays visible in the audit and the graph and does not count as confirmed membership.
+- Nested metadata is isolated from caller objects, and the catalogue reconciles path and ID.
 
-## Встановлення та перевірка
+## Installation and check
 
-Потрібні Python 3.12+ і локальне Linux-середовище. Із каталогу програмного проєкту:
+You need Python 3.12+ and a local Linux environment. From the project directory:
 
 ```bash
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -c constraints-v0.4.1.txt .
 ```
 
-Для перевіреного wheel передайте його шлях замість `.`. Першу перевірку виконайте командою `audit` зі свого каталогу як описано в [README](README.md).
+For a verified wheel, pass its path instead of `.`. Run the first check with the `audit` command on your own directory, as described in the [README](README.md).
 
-Релізна перевірка охопила 98 тестів із вихідного коду та встановленого wheel на CPython 3.12.3 і Linux x86_64. Для мутацій потрібен Single Writer. Перевірки збоїв охоплюють переривання процесу. Поведінка за втрати живлення й на інших файлових системах потребує окремої перевірки.
+The release check covered 98 tests from the source tree and from the installed wheel on CPython 3.12.3 and Linux x86_64. Mutations require a single writer. Failure tests cover process interruption; behaviour on power loss and on other file systems needs a separate check.
 
-MCP та FastAPI залишаються на етапі проєктування. Дозвіл на локальний реліз поширюється на локальний CLI та ядро. Підключення серверного інтерфейсу до реального Vault потребує окремого рішення після перевірки захисних механізмів. [Архітектура і статус компонентів](docs/architecture.md)
+MCP and FastAPI are still at the design stage. The approval of the local release covers the local CLI and core. Connecting a server interface to a real vault needs a separate decision after its safeguards are verified. [Architecture and component status](docs/architecture.md)
 
-Для перевірки копії програми або Vault скористайтеся [планом резервування й відновлення](docs/backup-and-recovery.md). [Звіт релізної перевірки](docs/stable-release-report.md)
+To verify a copy of the program or the vault, use the [backup and recovery plan](docs/backup-and-recovery.md). [Release check report](docs/stable-release-report.md)

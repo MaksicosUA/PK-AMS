@@ -1,56 +1,56 @@
-# Agent Feeds A2 · Режим обмеженого записувача
+# Agent Feeds A2 · Scoped writer mode
 
-**10 грудня 2026 · `v0.4.2` + A2 · `feature/scoped-writer-docs`.**
+**10 December 2026 · `v0.4.2` + A2 · `feature/scoped-writer-docs`.**
 
-Етап A2 дає раннеру Agent Feeds змогу записувати при відкритому Obsidian. Дозволено лише створення нових нотаток у папках `*/agent-feeds/**`, їх архівування в `09_archive/agent-feeds/**` і recovery власних перенесень. Опис режиму наведено в [README](../README.md#режим-обмеженого-записувача), рішення — в [архітектурних рішеннях](decisions.md#agent-feeds--a2--режим-обмеженого-записувача).
+Stage A2 lets the Agent Feeds runner write while Obsidian is open. Only creating new notes in `*/agent-feeds/**`, archiving them into `09_archive/agent-feeds/**` and recovery of its own moves are allowed. The mode is described in the [README](../README.md#scoped-writer-mode), the decisions in the [architecture decisions](decisions.md#agent-feeds--a2--scoped-writer-mode).
 
-## Зміни
+## Changes
 
-| Коміт | Задача | Зміст |
+| Commit | Task | Content |
 | --- | --- | --- |
-| `b2a52ff` | A2-1 | `create --metadata`: редаговані поля стандарту в одній атомарній операції з `create` і `--register`. Вхідний об’єкт копіюється один раз, ключі мають бути рядками. |
-| `2cabfde` | A2-1b | Те саме правило єдиної копії для `patch`. |
-| `5ed8ee4` | A2-2 | `--scoped-writer` і `--scope`: перевірка папок у сервісах і CLI та обов’язкова повторна перевірка в сесії запису перед кожною файловою операцією. У цьому режимі наявна нотатка не перезаписується. |
-| `7610aef` | A2-3 | 13 тестів заборон і спроб вийти за межі папок. |
-| `419899d` | A2-4 | 3 тести архівування з посиланнями. |
-| `e7f6e70` | A2-5 | 4 тести блокування Vault, гонки із зовнішнім записувачем і recovery. |
-| `5a081a2` | A2-6 | README, архітектурні рішення й архітектура. |
+| `b2a52ff` | A2-1 | `create --metadata`: the standard's editable fields in one atomic operation with `create` and `--register`. The input object is copied once, and keys must be strings. |
+| `2cabfde` | A2-1b | The same single-copy rule for `patch`. |
+| `5ed8ee4` | A2-2 | `--scoped-writer` and `--scope`: folder checks in the services and the CLI, plus a mandatory re-check in the write session before every file operation. In this mode an existing note is never overwritten. |
+| `7610aef` | A2-3 | 13 tests of forbidden operations and attempts to leave the folders. |
+| `419899d` | A2-4 | 3 tests of archiving with links. |
+| `e7f6e70` | A2-5 | 4 tests of the vault lock, a race with an external writer and recovery. |
+| `5a081a2` | A2-6 | README, architecture decisions and architecture. |
 
-Від злиття MCP-пілоту змінено 10 файлів: 714 рядків додано, 21 видалено. Вихідний код змінено в чотирьох модулях: `write_storage`, `write_service`, `archive`, `cli`. MCP-адаптер не імпортує жодного з них.
+Since the MCP pilot merge, 10 files changed: 714 lines added, 21 removed. Source code changed in four modules: `write_storage`, `write_service`, `archive`, `cli`. The MCP adapter imports none of them.
 
-## Перевірка
+## Verification
 
-| Перевірка | Результат |
+| Check | Result |
 | --- | --- |
-| Повний набір | **140 тестів, OK, 4 пропущено.** Пропущено модулі MCP-адаптера: у середовищі немає MCP extra. До етапу було 102 тести. |
-| Нові тести режиму | 20 тестів у `tests/test_scoped_writer.py`. Три послідовні прогони пройшли. Copilot повідомив про 10 стабільних прогонів із 10. |
-| Нові тести `create --metadata` і `patch` | 15 тестів у `tests/test_write_service.py` і 3 у `tests/test_cli.py`. |
-| Мутаційна перевірка | Тестами виявлено всі 17 навмисних поломок: копія вхідного об’єкта в `create` і `patch`, перевірка типу ключа, перевірка `Mapping`, шар сховища, заборона перезапису, вимога зупинки Obsidian, `refuse_scoped`, регістр сегментів, сегмент `agent-feeds`, ціль архіву, комбінація прапорців CLI, перевірка посилань під час перенесення, межа recovery, атомарна публікація без перезапису та ексклюзивне блокування. Кожну поломку вносили в копію коду в тимчасовому каталозі. |
-| CLI на синтетичному Vault | 21 сценарій: дозволені `create` і `archive`; `scope_denied` для шляху поза папкою, сегмента з іншим регістром, `patch`, `replace-body`, `register`, `restore` та архіву поза `09_archive/agent-feeds`; `unsafe_path` для `..` і каталогу-симлінка; `invalid_scope` для неприпустимих папок і комбінацій прапорців. Звичайний режим і далі вимагає `--external-writers-stopped`. |
-| Шар сховища напряму | Публікація поза папкою, перезапис наявної нотатки, читання архівного файла для зміни та видалення поза папкою повертають `scope_denied` в обхід перевірок сервісів. |
-| Посилання | Перенесення нотатки з вхідним посиланням за іменем файла дозволено, і backlinks знаходять її після архівування. Посилання з повним шляхом блокує перенесення з `move_link_conflict`. |
-| Гонка з Obsidian | Файл, створений зовнішнім процесом у момент публікації, не замінено. Команда повертає `already_exists`, тимчасовий файл прибрано. |
-| Recovery | Після SIGKILL одразу після публікації архівної копії recovery в режимі обмеженого записувача завершує перенесення. Незавершене перенесення поза папками повертає `scope_denied`, а звичайний режим потім завершує його. |
-| Git | `git diff --check` пройшов для кожного коміту. Службові файли `.workflow/` і `.aider*` ігноруються. Дерево `main` після злиття PR #2 побайтово збігалося з гілкою. |
+| Full suite | **140 tests, OK, 4 skipped.** The MCP adapter modules were skipped because the environment has no MCP extra. Before the stage there were 102 tests. |
+| New mode tests | 20 tests in `tests/test_scoped_writer.py`. Three sequential runs passed. Copilot reported 10 stable runs out of 10. |
+| New `create --metadata` and `patch` tests | 15 tests in `tests/test_write_service.py` and 3 in `tests/test_cli.py`. |
+| Mutation check | The tests caught all 17 deliberate breakages: the input copy in `create` and `patch`, the key type check, the `Mapping` check, the storage layer, the overwrite ban, the requirement to stop Obsidian, `refuse_scoped`, segment case, the `agent-feeds` segment, the archive target, the CLI flag combination, the link check during a move, the recovery boundary, atomic publishing without overwrite and the exclusive lock. Each breakage was made in a copy of the code in a temporary directory. |
+| CLI on a synthetic vault | 21 scenarios: allowed `create` and `archive`; `scope_denied` for a path outside the folder, a segment in another case, `patch`, `replace-body`, `register`, `restore` and an archive outside `09_archive/agent-feeds`; `unsafe_path` for `..` and a symlinked directory; `invalid_scope` for invalid folders and flag combinations. The regular mode still requires `--external-writers-stopped`. |
+| Storage layer directly | Publishing outside the folder, overwriting an existing note, reading an archived file for change and deleting outside the folder return `scope_denied` even when the service checks are bypassed. |
+| Links | Moving a note with an incoming link by file name is allowed, and backlinks find it after archiving. A full-path link blocks the move with `move_link_conflict`. |
+| Race with Obsidian | A file created by an external process at the moment of publishing was not replaced. The command returns `already_exists`, and the temporary file is removed. |
+| Recovery | After SIGKILL right after the archive copy was published, recovery in the scoped writer mode completes the move. An unfinished move outside the folders returns `scope_denied`, and the regular mode then completes it. |
+| Git | `git diff --check` passed for every commit. The service files `.workflow/` and `.aider*` are ignored. The `main` tree after merging PR #2 was byte-identical to the branch. |
 
-Прогони виконано в Linux на Python 3.12.3. Контрольні запуски обмежено CPU 0 і 1 та пріоритетом nice 10.
+The runs were done on Linux with Python 3.12.3. Control runs were limited to CPUs 0 and 1 and nice 10.
 
-## Рев’ю
+## Review
 
-Перший код і тести A2-1, A2-1b, A2-3, A2-4 та більшу частину A2-6 написав локальний Qwen через aider. Кожну ітерацію перевірено за пунктами завдання, власним прогоном тестів і мутаційною перевіркою.
+The first code and tests of A2-1, A2-1b, A2-3, A2-4 and most of A2-6 were written by a local Qwen model through aider. Each iteration was checked item by item against the task, with an own test run and a mutation check.
 
-| Ітерація | Copilot | Результат |
+| Iteration | Copilot | Result |
 | --- | --- | --- |
-| A2-1 | Блокувальне зауваження: змінний `Mapping` проходив перевірку з одними ключами й записував інші. Три бажані зауваження до тестів. | Сценарій відтворено. Через CLI він недосяжний, бо JSON дає звичайний `dict`. Виправлено в A2-1 і для `patch` в A2-1b. |
-| A2-1 доопрацювання, A2-1b, A2-3, A2-4 | Не проводилося, вичерпано ліміт. | Мутаційна перевірка замість другого рев’ю. |
-| A2-2 | Зауважень немає. Перевірено обходи шляхів, симлінки й жорсткі посилання, Unicode і регістр, журнал recovery та звичайний режим. | Відмову для жорстких посилань додатково підтверджено в шарі читання. |
-| A2-5 | Одне бажане зауваження: прибирання каналу й процесу реєструвалося після `start()`. | Виправлено до коміту. Імітація збою `fork` не лишила відкритих ресурсів. |
+| A2-1 | A blocking remark: a mutable `Mapping` passed validation with one key set and wrote another. Three optional remarks on tests. | The scenario was reproduced. It cannot be reached through the CLI, because JSON gives a plain `dict`. Fixed in A2-1, and for `patch` in A2-1b. |
+| A2-1 follow-up, A2-1b, A2-3, A2-4 | Not done: the limit was used up. | A mutation check instead of a second review. |
+| A2-2 | No remarks. Path traversal, symlinks and hard links, Unicode and case, the recovery journal and the regular mode were checked. | The refusal for hard links was also confirmed in the read layer. |
+| A2-5 | One optional remark: the pipe and process clean-up was registered after `start()`. | Fixed before the commit. A simulated `fork` failure left no open resources. |
 
-Ядро режиму A2-2 і тести A2-5 написав Claude. Для цих змін рев’ю Copilot за PR #2 є незалежним. Документацію й цей звіт рецензує Copilot у PR #3.
+The core of the A2-2 mode and the A2-5 tests were written by Claude; for these changes Copilot's review in PR #2 is independent. Copilot reviews the documentation and this report in PR #3.
 
-## Відкриті питання
+## Open questions
 
-1. Тести MCP-адаптера не запускалися в цьому середовищі. Адаптер не залежить від змінених модулів, але повний прогін із MCP extra варто виконати перед наступним релізом.
-2. Номер версії лишається `v0.4.2`. Нову версію пакета та wheel погоджують окремо.
-3. Розділ Agent Feeds у `AGENTS.md` самого Vault користувач вносить до етапу A4.
-4. Перенесення не переписує вхідних посилань. Посилання з повним шляхом на машинну нотатку блокує її архівування, і раннер має повідомляти про це в зведенні.
+1. The MCP adapter tests were not run in this environment. The adapter does not depend on the changed modules, but a full run with the MCP extra should be done before the next release.
+2. The version number stays `v0.4.2`. A new package version and wheel are approved separately.
+3. The Agent Feeds section of the vault's own `AGENTS.md` is added by the user before stage A4.
+4. A move does not rewrite incoming links. A full-path link to a machine note blocks its archiving, and the runner should report this in its digest.

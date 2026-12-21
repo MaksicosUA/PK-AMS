@@ -1,43 +1,43 @@
-# Phase 5.1.1 · Звіт стабілізації MCP
+# Phase 5.1.1 · MCP stabilization report
 
-**5 грудня 2026 · Готово до цільового незалежного рев’ю трьох виправлень.** Збірка гілки — `0.4.3.dev1`. `feature/mcp-readonly` базується на `e02226bf8c38435c5468516b794f1f593a869f1f` (`v0.4.2`). [Незалежне рев’ю Phase 5.1](../../code-review-phase-5.1.md)
+**5 December 2026 · Ready for a targeted independent review of three fixes.** The branch build is `0.4.3.dev1`. `feature/mcp-readonly` is based on `e02226bf8c38435c5468516b794f1f593a869f1f` (`v0.4.2`). The independent Phase 5.1 review report is kept outside this repository.
 
-## Відтворення та перевірка виправлень
+## Reproduction and verification of the fixes
 
-| Дефект | Стан до виправлення | Зміна й доказ |
+| Defect | State before the fix | Change and evidence |
 | --- | --- | --- |
-| F51-01 · P2 · Узгодження версії | Синтетичний `server/discover` з непідтримуваною датою повертав `-32022` без `data`. | STDIO повертає `supported` зі списку SDK та канонічну дату `requested`. Wire-тест отримав список і повторив discovery з `2026-07-28` у тому самому сеансі. Некоректне позначення версії повернуло санітизований `invalid_params` без вихідного рядка. [Специфікація MCP](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) |
-| F51-02 · P2 · Дедлайн worker | У новому регресійному тесті відповідь не з’явилася, поки тестова корутина створення процесу лишалася заблокованою. Сценарій незалежного рев’ю з дедлайном 20 мс повертався за 251,4 мс. | У цьому ж сценарії звичайного Linux-сеансу відповідь зайняла **20,8 мс** при затримці запуску 250 мс. Наглядач тримає один слот до прибирання, завершує запізнілий процес після тайм-ауту чи скасування та скасовує незавершений запуск під час закриття. Це підтверджено тестами з контрольованою затримкою та реальними дочірніми процесами. Штатне протокольне скасування прибрало процес за 10,2 мс у повторному вимірюванні. |
-| F51-03 · P3 · Схема селекторів | Валідатор опублікованої схеми приймав `{}` для читання та числовий `depth` без кореня. Runtime їх відхиляв. | У схемах додано `oneOf` для `path` / `id` та умову, що числовий `depth` потребує `note`. Порівняльний тест усіх семи інструментів підтвердив збіг схеми й runtime для прямих, вкладених, порожніх і нульових селекторів. |
+| F51-01 · P2 · Version negotiation | A synthetic `server/discover` with an unsupported date returned `-32022` without `data`. | STDIO returns `supported` from the SDK list and the canonical `requested` date. A wire test received the list and repeated discovery with `2026-07-28` in the same session. A malformed version string returned a sanitized `invalid_params` without the original string. [MCP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) |
+| F51-02 · P2 · Worker deadline | In a new regression test no answer appeared while the test coroutine that creates the process stayed blocked. The independent review's scenario with a 20 ms deadline returned in 251.4 ms. | In the same scenario in a regular Linux session the answer took **20.8 ms** with a 250 ms start delay. A supervisor holds one slot until clean-up, terminates a late process after a timeout or cancel and cancels an unfinished start on shutdown. Tests with a controlled delay and real child processes confirm it. A regular protocol cancel removed the process in 10.2 ms in a repeated measurement. |
+| F51-03 · P3 · Selector schema | The validator of the published schema accepted `{}` for a read and a numeric `depth` without a root. The runtime rejected them. | The schemas got `oneOf` for `path` / `id` and a condition that a numeric `depth` needs `note`. A comparison test of all seven tools confirmed that schema and runtime agree for direct, nested, empty and null selectors. |
 
-Нові регресії містяться в `tests/test_mcp_stabilization.py`. Усі 16 попередніх тестових файлів і 19 модулів стабільного ядра збережено побайтово.
+The new regressions are in `tests/test_mcp_stabilization.py`. All 16 earlier test files and 19 modules of the stable core are kept byte for byte.
 
-## Тести та безпека
+## Tests and security
 
-| Перевірка | Результат |
+| Check | Result |
 | --- | --- |
-| Вихідний код | `python -m unittest discover -v` із `PYTHONPATH=src`. **130 із 130**, 51,724 с. |
-| Свіжо встановлений wheel | Офлайн-збірка й установлення з extra `mcp`. **130 із 130** без `PYTHONPATH`, 69,115 с. `uv pip check` успішний. |
-| Відповідність wheel | Усі 27 модулів wheel збігаються з перевіреним кодом. SHA-256 — `bdf6ba6da2f31e1b04811ab1d6236b55111f7b7c89f47ef4982a0e688902519b`. |
-| Landlock і протокол | Linux x86_64 `6.8.0-151-generic`, CPython 3.12.3, звичайний користувач, Landlock ABI 4. Перевірено `NoNewPrivs`, блокування запису, старий handshake, discovery, скасування запиту, відхилення стороннього синтетичного кореня й запуск із прикладами аргументів клієнтів через SDK. |
-| Область і вихідні дані | Попередні перевірки порожнього та ізольованих дозволів, прихованих цілей, ID, графа, пошуку, backlinks і санітизації пройшли повторно. Файлові ресурси й write tools лишаються відсутніми. |
+| Source tree | `python -m unittest discover -v` with `PYTHONPATH=src`. **130 of 130**, 51.724 s. |
+| Freshly installed wheel | Offline build and installation with the `mcp` extra. **130 of 130** without `PYTHONPATH`, 69.115 s. `uv pip check` passed. |
+| Wheel match | All 27 wheel modules match the verified code. SHA-256: `bdf6ba6da2f31e1b04811ab1d6236b55111f7b7c89f47ef4982a0e688902519b`. |
+| Landlock and protocol | Linux x86_64 `6.8.0-151-generic`, CPython 3.12.3, a regular user, Landlock ABI 4. Checked: `NoNewPrivs`, the write block, the old handshake, discovery, request cancel, refusal of a foreign synthetic root and a start with the example client arguments through the SDK. |
+| Scope and output | The earlier checks of empty and isolated permissions, hidden targets, IDs, graph, search, backlinks and sanitization passed again. File resources and write tools remain absent. |
 
-[Схеми інструментів](mcp-tools.md) · [Межі безпеки](mcp-security.md) · [Команди перевірки](mcp-testing.md)
+[Tool schemas](mcp-tools.md) · [Security boundaries](mcp-security.md) · [Check commands](mcp-testing.md)
 
-## Повторний benchmark
+## Repeated benchmark
 
-Той самий сценарій Phase 5.1 на встановленому wheel через локальний STDIO й офіційний SDK. По 12 послідовних вимірювань на операцію та розмір. Час запиту включає створення worker, аудит проєкції й серіалізацію. Показник p95 за найближчим рангом тут збігається з найповільнішим із 12 запусків.
+The same Phase 5.1 scenario on the installed wheel through local STDIO and the official SDK. 12 sequential measurements per operation and size. Request time includes creating the worker, auditing the projection and serialization. The nearest-rank p95 here equals the slowest of the 12 runs.
 
-| Видимі нотатки | Старт і список, мс | Читання p50 / p95, мс | Пошук p50 / p95, мс | Граф p50 / p95, мс |
+| Visible notes | Start and list, ms | Read p50 / p95, ms | Search p50 / p95, ms | Graph p50 / p95, ms |
 | ---: | ---: | ---: | ---: | ---: |
 | 4 | 1147.9 | 449.7 / 526.2 | 450.9 / 483.7 | 447.1 / 458.4 |
 | 54 | 1137.9 | 554.3 / 560.5 | 566.2 / 582.1 | 567.2 / 584.5 |
 | 204 | 1161.6 | 889.1 / 951.4 | 905.2 / 939.6 | 890.5 / 941.9 |
 
-## Залишкові обмеження
+## Remaining limits
 
-- Навіть після повернення `timeout` слот лишається зайнятим, поки наглядач не прибере процес. Момент фізичного завершення залежить від планувальника та ядра. Бюджет 2 або 4 секунди стосується відповіді обробника. Зворотний тиск STDIO регулюється окремим бюджетом.
-- Landlock блокує файловий запис і TCP у межах описаної політики. Він не встановлює повну ОС-ізоляцію читання. Джерелом даних залишається вбудований синтетичний Vault, а підключення реальних даних потребує окремого рішення.
-- Приклади конфігурацій перевірено запуском їхніх аргументів через SDK. Наскрізні сесії Claude Code й Codex та глобальні налаштування залишаються поза цією перевіркою.
+- Even after `timeout` is returned, the slot stays taken until the supervisor removes the process. When the process physically ends depends on the scheduler and the kernel. The 2 or 4 second budget concerns the handler's answer; STDIO back-pressure is governed by a separate budget.
+- Landlock blocks file writes and TCP within the described policy. It does not provide full OS isolation of reads. The data source stays the built-in synthetic vault; connecting real data needs a separate decision.
+- The example configurations were checked by running their arguments through the SDK. End-to-end Claude Code and Codex sessions and global settings are outside this check.
 
-Коміти й теги не створено. Тег `v0.4.2` і стабільне ядро збережено. Phase 5.2 не розпочато.
+No commits or tags were created. Tag `v0.4.2` and the stable core are kept. Phase 5.2 has not started.

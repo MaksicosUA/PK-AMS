@@ -1,51 +1,51 @@
 # Phase 5.1.3 · MCP Reliability & Hardening
 
-**5 грудня 2026 · `0.4.3.dev3` · `feature/mcp-readonly`.**
+**5 December 2026 · `0.4.3.dev3` · `feature/mcp-readonly`.**
 
-Архів незалежної перевірки містить 14 оригінальних скриптів і повний матеріал тестувальника про PK & AMS. Скрипти звірено за SHA-256. Із завершального повідомлення вилучено одне речення про сторонній проєкт. Архів збережено поза Git. [Незалежний висновок](../../review-artifacts/phase-5.1.2/code-review-phase-5.1.2.md) · [SHA-256 архіву](../../review-artifacts/phase-5.1.2/SHA256SUMS)
+The independent review archive holds 14 original scripts and the reviewer's complete material about PK & AMS. The scripts were checked by SHA-256. One sentence about an unrelated project was removed from the final message. The archive and the independent conclusion are kept outside Git and outside this repository.
 
-## Виправлення й докази
+## Fixes and evidence
 
-| Дефект | Зміна | Перевірка |
+| Defect | Change | Check |
 | --- | --- | --- |
-| F01 · SIGINT | Обробник сигналу завершує читання STDIO через шлях EOF у MCP SDK. FIFO закривається, а наглядач завершує worker і отримує статус його виходу. | SIGINT у простій та під час активної роботи з чергою. Код 0, лише два фіксовані повідомлення, дитячий PID зник. |
-| F02 · Concurrency | Один слот worker і чотири позиції FIFO. Дедлайн включає очікування. Слот зайнятий до прибирання worker навіть після відповіді `timeout`. | У STDIO п’ять із шести викликів виконалися по порядку. Шостий отримав `busy`. Окремо перевірено сплив дедлайну, протокольне скасування та запізнілий `Popen`. |
-| F03 · Rate limiting | Перші 32 фрейми за ковзну секунду йдуть до SDK. Наступні 8 можуть отримати фіксований JSON-RPC `1001`. Повідомлення без ID не мають відповіді. 41-й фрейм або вичерпання 32 незавершених запитів є підставою для закриття. | Перевірено кореляцію за ID, відновлення після паузи, жорсткий ліміт, незалежну межу незавершених запитів і звільнення місця після скасування та відхилення повторного незавершеного ID. |
-| F04 · Worker stderr | Read transport вичитує та відкидає stderr порціями. Landlock успадковується від сервера. | За `PYTHONVERBOSE=1` worker, який додатково записував понад 300 KiB у stderr, повернув успішну відповідь. Синтетичний маркер не з’явився у stdout або stderr сервера. |
-| F05 · Protocol diagnostics | Причина закриття з обмеженого переліку йде в stderr. Для SDK і rate limiter діє спільний записувач із лімітом очікування 2 с. | Перевірено пошкоджений або завеликий кадр, невалідний ID, перевантаження, EOF, SIGINT і заблокований вихід. Динамічні дані помилок не з’явилися в діагностиці. |
-| F06 · Schema consistency | Опубліковано обмеження POSIX-селектора, enum статусів, обмеження тегів і виражувану частину правил запиту. | Схеми отримано від SDK через `tools/list`, порівняно з Draft 2020-12 та Pydantic. Дозволені фільтри й санітизовані помилки перевірено через STDIO. Шість різних регулярних виразів зі схем успішно скомпільовано в ECMAScript із прапорцем Unicode. |
+| F01 · SIGINT | The signal handler ends STDIO reading through the EOF path of the MCP SDK. The FIFO is closed, and the supervisor terminates the worker and collects its exit status. | SIGINT when idle and during active work with a queue. Code 0, only two fixed messages, the child PID is gone. |
+| F02 · Concurrency | One worker slot and four FIFO positions. The deadline includes waiting. The slot stays taken until the worker is cleaned up, even after a `timeout` answer. | Over STDIO, five of six calls ran in order and the sixth got `busy`. An expired deadline, a protocol cancel and a late `Popen` were checked separately. |
+| F03 · Rate limiting | The first 32 frames per sliding second go to the SDK. The next 8 may get a fixed JSON-RPC `1001`. Messages without an ID get no answer. The 41st frame or 32 unfinished requests are grounds for closing. | Checked: correlation by ID, recovery after a pause, the hard limit, an independent limit on unfinished requests, freeing room after a cancel, and rejecting a repeated unfinished ID. |
+| F04 · Worker stderr | The read transport drains and discards stderr in chunks. Landlock is inherited from the server. | With `PYTHONVERBOSE=1`, a worker that also wrote more than 300 KiB to stderr returned a successful answer. A synthetic marker did not appear in the server's stdout or stderr. |
+| F05 · Protocol diagnostics | A closing reason from a fixed list goes to stderr. The SDK and the rate limiter share one writer with a 2 s wait limit. | Checked: a damaged or oversized frame, an invalid ID, overload, EOF, SIGINT and a blocked output. No dynamic error data appeared in the diagnostics. |
+| F06 · Schema consistency | The POSIX selector limits, the status enum, tag limits and the expressible part of the query rules are published. | Schemas were taken from the SDK through `tools/list` and compared with Draft 2020-12 and Pydantic. Allowed filters and sanitized errors were checked over STDIO. Six different regular expressions from the schemas compiled in ECMAScript with the Unicode flag. |
 
-Короткий контрольний прогін на фактичному `dev2` відтворив усі шість розбіжностей. Під час реалізації також знайдено гонку завершення SDK при прямому скасуванні головного завдання. Перехід на штатний EOF-шлях усунув її й залишив контроль над очищенням worker.
+A short control run on the actual `dev2` reproduced all six mismatches. During implementation a race in SDK shutdown on a direct cancel of the main task was also found. Switching to the regular EOF path removed it and kept control over worker clean-up.
 
-## Перевірка збірки
+## Build check
 
-| Перевірка | Результат |
+| Check | Result |
 | --- | --- |
-| Вихідний код | **148/148** за 76,078 с. |
-| Встановлений wheel | **148/148** за 108,661 с. Ізольоване середовище з MCP extra, без `PYTHONPATH`. Офлайн-збірка та `uv pip check` пройшли. |
-| Попередні тести | Усі 135 пройшли з обох джерел. 18 попередніх файлів каталогу тестів побайтово збережено. |
-| Нові регресії | 13 тестів у `tests/test_mcp_reliability.py`. |
-| F51-01 | Повторний discovery в тому самому процесі після типізованої помилки `-32022` пройшов. |
-| F51-02 | Синхронна затримка `Popen` 250 мс, бюджет 20 мс, відповідь за 22,2 мс. Шість запізнілих PID прибрано. Протокольні скасування та EOF не залишили дочірніх процесів. |
-| F51-03 | Усі 50 початкових форм селекторів збіглися. Усі шість схем і виклики через SDK однаково відхилили UUID із кінцевим LF. |
-| Ядро й Git | Усі 19 модулів ядра побайтово збігаються з `v0.4.2`. `HEAD` і коміт тегу — `e02226bf8c38435c5468516b794f1f593a869f1f`. Анотований об’єкт тегу — `45e41a5c311544422d15bd8de869ebaa7107f0e8`. Файли `.git` звірено за SHA-256. |
-| SHA-256 wheel | `aa73d575ad0ef830b2d765b79db5802089a0c152690e8d43b5817a4596579ddb`. Побайтово звірено 28 Python-модулів пакета. |
+| Source tree | **148/148** in 76.078 s. |
+| Installed wheel | **148/148** in 108.661 s. An isolated environment with the MCP extra, without `PYTHONPATH`. Offline build and `uv pip check` passed. |
+| Earlier tests | All 135 passed from both sources. The 18 earlier files of the test directory are kept byte for byte. |
+| New regressions | 13 tests in `tests/test_mcp_reliability.py`. |
+| F51-01 | A repeated discovery in the same process after the typed `-32022` error passed. |
+| F51-02 | A synchronous 250 ms `Popen` delay, a 20 ms budget, an answer in 22.2 ms. Six late PIDs were cleaned up. Protocol cancels and EOF left no child processes. |
+| F51-03 | All 50 original selector forms matched. All six schemas and the SDK calls rejected a UUID with a trailing LF in the same way. |
+| Core and Git | All 19 core modules are byte-identical to `v0.4.2`. `HEAD` and the tag commit are `e02226bf8c38435c5468516b794f1f593a869f1f`. The annotated tag object is `45e41a5c311544422d15bd8de869ebaa7107f0e8`. The `.git` files were checked by SHA-256. |
+| Wheel SHA-256 | `aa73d575ad0ef830b2d765b79db5802089a0c152690e8d43b5817a4596579ddb`. The 28 Python modules of the package were compared byte for byte. |
 
-Послідовні прогони виконано в Linux із Python 3.12.3, MCP SDK 2.3.0 та Landlock ABI 4. Усі контрольні запуски обмежено CPU 0 і 1, пріоритетом nice 10 і тайм-аутами 45–210 с за видом перевірки. Запускач перевіряв однохвилинне навантаження хоста кожні дві секунди й мав завершити групу процесів після трьох вимірів від 10,20. Поріг обчислено для 12 доступних логічних ядер.
+The sequential runs were done on Linux with Python 3.12.3, MCP SDK 2.3.0 and Landlock ABI 4. All control runs were limited to CPUs 0 and 1, nice 10 and timeouts of 45–210 s depending on the check. The launcher checked the one-minute host load every two seconds and was to stop the process group after three readings of 10.20 or more. The threshold was computed for 12 available logical cores.
 
 ## Benchmark
 
-Встановлений wheel, локальний STDIO через SDK, 12 послідовних викликів кожного інструмента на набір. Показники наведено в мілісекундах. Це вимірювання послідовного сценарію, а черга й конкурентність перевірені окремо.
+Installed wheel, local STDIO through the SDK, 12 sequential calls of each tool per set. Values in milliseconds. This measures the sequential scenario; the queue and concurrency were checked separately.
 
-| Видимі нотатки | Initialize і tools/list | Читання p50/p95 | Пошук p50/p95 | Граф p50/p95 |
+| Visible notes | Initialize and tools/list | Read p50/p95 | Search p50/p95 | Graph p50/p95 |
 | ---: | ---: | ---: | ---: | ---: |
-| 4 | 1232,5 | 487,3 / 552,4 | 475,6 / 508,7 | 495,1 / 583,2 |
-| 54 | 1195,4 | 582,5 / 702,0 | 688,7 / 976,9 | 681,7 / 926,4 |
-| 204 | 1557,0 | 917,2 / 1015,4 | 922,3 / 948,5 | 922,3 / 972,1 |
+| 4 | 1232.5 | 487.3 / 552.4 | 475.6 / 508.7 | 495.1 / 583.2 |
+| 54 | 1195.4 | 582.5 / 702.0 | 688.7 / 976.9 | 681.7 / 926.4 |
+| 204 | 1557.0 | 917.2 / 1015.4 | 922.3 / 948.5 | 922.3 / 972.1 |
 
-## Межі
+## Limits
 
-- Бюджет застосунку покриває FIFO і виконання. Доставка STDIO має окремий бюджет. Після EOF або SIGINT прибирання дочірнього процесу залежить від завершення `Popen` і можливості ядра завершити worker.
-- Стандартна схема покриває переносимі перевірки шляхів, статусів, тегів і запиту. Токенізацію Unicode, 64 терміни, повністю числові Unicode-теги й лексичну різницю між `2` та `2.0` перевіряє runtime. Належність селектора до наданої області визначається під час виклику.
-- У задокументованому запуску `-I` обмежує вплив середовища на старт Python. Якщо оператор запускає Python без `-I` і вмикає `PYTHONVERBOSE`, діагностика самого інтерпретатора може з’явитися до старту сервера.
-- Перевірки обмежувалися синтетичними даними та офіційним SDK. Налаштування Claude Code та Codex і реальний Knowledge Vault залишилися поза поточним етапом.
+- The application budget covers the FIFO and execution; STDIO delivery has a separate budget. After EOF or SIGINT, cleaning up the child process depends on `Popen` finishing and on the kernel's ability to terminate the worker.
+- The standard schema covers the portable checks of paths, statuses, tags and the query. Unicode tokenization, 64 terms, fully numeric Unicode tags and the lexical difference between `2` and `2.0` are checked by the runtime. Whether a selector belongs to the granted scope is decided at call time.
+- In the documented launch, `-I` limits the environment's influence on Python start-up. If the operator runs Python without `-I` and enables `PYTHONVERBOSE`, the interpreter's own diagnostics may appear before the server starts.
+- The checks were limited to synthetic data and the official SDK. Claude Code and Codex settings and a real Knowledge Vault stayed outside this stage.

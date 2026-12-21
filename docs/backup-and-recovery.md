@@ -1,18 +1,18 @@
-# Резервне копіювання й відновлення v0.4.2
+# Backup and recovery v0.4.2
 
-## Обсяг і незалежний носій
+## Scope and an independent medium
 
-| Набір | Склад |
+| Set | Contents |
 | --- | --- |
-| Програма | Робоча директорія з кодом, тестами, документацією, окремим локальним Git, якщо він є, та незакоміченими програмними файлами. Середовище, кеші, білди й файли облікових даних мають власний життєвий цикл. Після затвердженого коміту й тегу додайте окремий `git bundle` і перевірте посилання на `main` та `v0.4.2`. |
-| Vault | Повне дерево Knowledge Vault разом із вкладеннями, `.git`, індексом та невідстежуваними і незакоміченими файлами. За потреби додайте `.obsidian` з його батьківського кореня. Запакуйте read-only аудит та стан recovery. |
-| Recovery | Стандартна копія робиться у стані `clean`. Для аварійного збереження за іншого стану тримайте оригінал, усі версії й приховані підготовчі файли та канонічний зовнішній журнал. |
+| Program | The working directory with code, tests, documentation, its own local Git if there is one, and uncommitted program files. The environment, caches, builds and credential files have their own life cycle. After an approved commit and tag, add a separate `git bundle` and check the `main` and `v0.4.2` refs. |
+| Vault | The complete Knowledge Vault tree with attachments, `.git`, the index and untracked and uncommitted files. Add `.obsidian` from its parent root if needed. Pack a read-only audit and the recovery state. |
+| Recovery | A routine copy is made in the `clean` state. For an emergency copy in another state, keep the original, all versions, hidden preparation files and the canonical external journal. |
 
-Потрібен інший фізичний диск із достатнім місцем, під контролем оператора. Порівняйте пристрої програми, Vault і носія за `findmnt` та фізичними батьками `lsblk`. Розділ на тому самому диску не є незалежною копією. Шифруйте обидва набори. Зберігайте секрет розшифрування окремо від носія, захистіть носій після резервування, від’єднайте після перевірки. Команди працюють локально. Налаштуйте `SECURE_SCRATCH` на довірене зашифроване сховище або придатний захищений тимчасовий носій з місцем для архівів і розпакування.
+You need another physical disk with enough space, under the operator's control. Compare the devices of the program, the vault and the medium with `findmnt` and the physical parents in `lsblk`. A partition on the same disk is not an independent copy. Encrypt both sets. Keep the decryption secret apart from the medium, protect the medium after the backup and disconnect it after the check. The commands work locally. Point `SECURE_SCRATCH` at a trusted encrypted store or a suitable protected temporary medium with room for the archives and their extraction.
 
-## Створення двох зашифрованих архівів
+## Creating two encrypted archives
 
-Задайте абсолютні змінні `PROGRAM_ROOT`, `OBSIDIAN_ROOT`, `BACKUP_VOLUME`, `SECURE_SCRATCH` і `SERVICE` (встановлений CLI). Обидва джерела мають бути стабільними. Для Vault зупиніть Obsidian, синхронізацію та інші записувачі. Зафіксуйте стан program/Vault Git до копії. Перевірте, що ціль і тимчасова зона розташовані поза вихідними деревами. У прикладі Git Vault міститься всередині `KnowLedgeVault`.
+Set the absolute variables `PROGRAM_ROOT`, `OBSIDIAN_ROOT`, `BACKUP_VOLUME`, `SECURE_SCRATCH` and `SERVICE` (the installed CLI). Both sources must be stable. For the vault, stop Obsidian, sync and other writers. Record the program and vault Git state before the copy. Check that the target and the scratch area are outside the source trees. In the example the vault's Git lives inside `KnowLedgeVault`.
 
 ```bash
 set -euo pipefail
@@ -70,13 +70,13 @@ done
 (cd "$set_dir" && sha256sum program.tar.gpg vault.tar.gpg > SHA256SUMS)
 ```
 
-Пароль GnuPG вводьте через pinentry. Контрольні суми зовні перевіряють зашифровані контейнери, внутрішні маніфести охоплюють архіви й розпаковані файли. Засекречені маніфести Vault залишаються всередині шифрованого контейнера. Після верифікації видаліть тимчасові розшифровані копії з контрольованої зони за політикою цього носія. Для архівів на SSD видалення файла не є гарантією фізичного стирання. Маніфест зашифрованих контейнерів тримайте і в окремому довіреному місці.
+Enter the GnuPG passphrase through pinentry. The outer checksums verify the encrypted containers; the inner manifests cover the archives and the extracted files. The vault's confidential manifests stay inside the encrypted container. After verification, delete the temporary decrypted copies from the controlled area according to that medium's policy. On an SSD, deleting a file does not guarantee physical erasure. Keep the manifest of the encrypted containers in a separate trusted place too.
 
-Після Git-фіксації можна додатково виконати `git bundle create "$SECURE_SCRATCH/release.bundle" refs/heads/main refs/tags/v0.4.2` з програмного репозиторію. Використовуйте `git bundle verify` з цього репозиторію, пробне клонування в тимчасовий каталог і звірку коміту під тегом. Зашифруйте bundle та внесіть контрольну суму до окремого маніфесту. Архів робочого дерева зберігає незакомічені дані, яких немає в bundle.
+After a Git commit you can also run `git bundle create "$SECURE_SCRATCH/release.bundle" refs/heads/main refs/tags/v0.4.2` in the program repository. Use `git bundle verify` from that repository, a trial clone into a temporary directory and a check of the commit under the tag. Encrypt the bundle and add its checksum to a separate manifest. The working tree archive keeps uncommitted data that the bundle does not have.
 
-## Відновлення в ізоляції
+## Restoring in isolation
 
-Почніть із перевірки зовнішнього маніфесту з довіреної копії. `set_dir` вказує на каталог набору. Використовуйте довірені власні архіви. Не відкривайте відновлений Vault в Obsidian або синхронізації до завершення перевірки. Функція `file_inventory` потрібна та сама, що у блоці створення.
+Start by checking the outer manifest from a trusted copy. `set_dir` points to the set's directory. Use only your own trusted archives. Do not open the restored vault in Obsidian or sync until the check is complete. The `file_inventory` function is the same as in the creation block.
 
 ```bash
 (cd "$set_dir" && sha256sum -c SHA256SUMS)
@@ -96,8 +96,8 @@ git --no-optional-locks -C "$shadow" fsck --full
 git --no-optional-locks -C "$shadow" status --short --branch
 ```
 
-Звірте SHA-256, класифікацію та діагностику аудиту, інвентар ID, статус recovery, HEAD і список змінених та невідстежуваних файлів. Якщо програма вже має Git, виконайте `git fsck --full` і для відновленого програмного пакета. Зберіть wheel із відновленої програми, встановіть у нове середовище та запустіть 98 тестів і CLI smoke test. Фіксуйте дату, носій, хеші та час відновлення. Перемикання робочого Vault на відновлену копію погоджується окремо.
+Compare the SHA-256 sums, the audit classification and diagnostics, the ID inventory, the recovery status, HEAD and the list of changed and untracked files. If the program already has Git, run `git fsck --full` for the restored program package too. Build a wheel from the restored program, install it into a new environment and run the 98 tests and a CLI smoke test. Record the date, the medium, the hashes and the restore time. Switching the working vault to the restored copy is approved separately.
 
-## Незавершена операція або пошкоджений журнал
+## An unfinished operation or a damaged journal
 
-Екстрена копія потрібна для збереження доказів і всіх версій. Підтвердіть стан через `recovery-status`. Зупиніть записувачів. Збережіть повне дерево без фільтрації прихованих файлів і копію канонічного зовнішнього каталогу журналу в окремому зашифрованому архіві. Запишіть початкові абсолютні шляхи, часові мітки, файлові ідентичності та контрольні суми в зашифровані матеріали. Канонічний шлях визначається як `<knowledge_root.parent.parent>/.pkams-recovery-<SHA-256 абсолютного knowledge_root>`. Запишіть також недоступні файли чи помилки читання. Архів не дає дозволу на replay. Відновлення в іншому місці змінює ідентичність каталогу або inode, тому старий pending-журнал треба аналізувати вручну з усіма версіями файлів. До узгодженого рішення залиште вихідний Vault і його журнал на місці.
+An emergency copy is there to keep evidence and all versions. Confirm the state with `recovery-status`. Stop the writers. Save the complete tree without filtering hidden files, and a copy of the canonical external journal directory, in a separate encrypted archive. Record the original absolute paths, timestamps, file identities and checksums in the encrypted materials. The canonical path is `<knowledge_root.parent.parent>/.pkams-recovery-<SHA-256 of the absolute knowledge_root>`. Also record unreadable files and read errors. The archive gives no permission to replay. Restoring elsewhere changes the directory or inode identity, so an old pending journal must be analysed by hand with all file versions. Until an agreed decision, leave the original vault and its journal in place.

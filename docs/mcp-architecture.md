@@ -1,30 +1,30 @@
-# Архітектура Local Read-only MCP · Phase 5.1.3
+# Local Read-only MCP architecture · Phase 5.1.3
 
-Пілот працює через локальний STDIO. Офіційний MCP Python SDK `mcp==2.3.0` постачається як опційний extra `mcp`. Базовий CLI й ядро зберігають попередні залежності. Збірка стабілізації має версію `0.4.3.dev3`. Тег v0.4.2 лишається базою. [SDK](https://pypi.org/project/mcp/2.3.0/)
+The pilot runs over local STDIO. The official MCP Python SDK `mcp==2.3.0` ships as the optional `mcp` extra. The base CLI and core keep their previous dependencies. The stabilization build has version `0.4.3.dev3`; tag v0.4.2 stays the base. [SDK](https://pypi.org/project/mcp/2.3.0/)
 
 ```text
-Оператор → параметри запуску → незмінна політика цього процесу
-Клієнт → обмежені STDIO-фрейми → SDK → типізований MCP-адаптер
- → перевірка області → FIFO → короткоживучий read-only worker
- → синтетичний Vault → AuditVault → NoteCatalog / SearchIndex / KnowledgeGraph
- → перевірка результату → структурована відповідь і сумісний JSON у тексті
+Operator → launch parameters → an immutable policy for this process
+Client → limited STDIO frames → SDK → typed MCP adapter
+ → scope check → FIFO → short-lived read-only worker
+ → synthetic vault → AuditVault → NoteCatalog / SearchIndex / KnowledgeGraph
+ → result check → structured answer plus compatible JSON in text
 ```
 
-Адаптер реалізує межу доступу, протокольні обмеження та вихідні представлення. Ядро виконує валідацію YAML, розв’язання посилань, пошук, ранжування, backlinks і обходи. Вбудований репозиторій реалізує `NoteRepository` над синтетичними Markdown-байтами в пам’яті. Віртуальний корінь `/pkams-virtual/KnowLedgeVault` використовується для семантики ядра. Він не відкривається у файловій системі.
+The adapter implements the access boundary, protocol limits and output representations. The core does YAML validation, link resolution, search, ranking, backlinks and traversal. A built-in repository implements `NoteRepository` over synthetic Markdown bytes in memory. The virtual root `/pkams-virtual/KnowLedgeVault` is used for the core's semantics; it is never opened in the file system.
 
-Політика запуску приймає псевдонім `--principal`, точні синтетичні імена через `--allow-note` і довірені групи `alpha` або `beta` через `--allow-project`. Групи задані генератором фікстур. У редакції YAML неможливо призначити собі нові права. При порожній області перелік інструментів порожній. Для зміни області оператор зупиняє процес і запускає новий. Дані й кеш між викликами та процесами не передаються.
+The launch policy takes the alias `--principal`, exact synthetic names through `--allow-note` and the trusted groups `alpha` or `beta` through `--allow-project`. The groups are defined by the fixture generator, so editing YAML cannot grant new rights. With an empty scope the tool list is empty. To change the scope, the operator stops the process and starts a new one. No data or cache is passed between calls and processes.
 
-За невідповідності сучасної версії протоколу сервер повертає `-32022` з дозволеним переліком версій SDK. Клієнт може повторити discovery в тому самому сеансі. Типізована відповідь містить лише перелік підтримуваних версій і запитану версію у форматі дати. [Узгодження версій MCP](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)
+If the modern protocol version does not match, the server returns `-32022` with the list of versions the SDK allows. The client can repeat discovery in the same session. The typed answer holds only the supported versions and the requested version in date format. [MCP version negotiation](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)
 
-Відлік дедлайну починається в обробнику до валідації та очікування. Один слот обслуговує запит, ще чотири запити можуть чекати у FIFO. Скасований або прострочений запит виходить із черги. При заповненні черги новий виклик негайно отримує `busy`. Блокувальний `Popen` і очікування завершення процесу виконуються в executor. Цикл STDIO обробляє таймери, скасування та протокольні фрейми паралельно із запуском worker. Наглядач утримує один слот від початку запуску до закриття каналів і reap процесу. Після скасування або тайм-ауту запізнілий worker завершується до передавання йому запиту. Дочірній stderr зчитується й відкидається порціями. EOF та SIGINT закривають потоки, звільняють чергу й запускають прибирання активного worker.
+The deadline starts in the handler, before validation and waiting. One slot serves a request, and four more requests can wait in the FIFO. A cancelled or expired request leaves the queue. When the queue is full, a new call gets `busy` at once. The blocking `Popen` and waiting for the process to end run in an executor. The STDIO loop handles timers, cancellation and protocol frames while the worker starts. A supervisor holds one slot from the start until the channels are closed and the process is reaped. After a cancel or a timeout, a late worker is terminated before it receives the request. The child's stderr is read and discarded in chunks. EOF and SIGINT close the streams, free the queue and start cleaning up the active worker.
 
-Вхідні й вихідні схеми наведено в [описі інструментів](mcp-tools.md). [Межі безпеки](mcp-security.md) та [перевірки](mcp-testing.md) стосуються цього пілота.
+Input and output schemas are in the [tool description](mcp-tools.md). The [security boundaries](mcp-security.md) and [checks](mcp-testing.md) apply to this pilot.
 
-## Приклади запуску клієнтів
+## Client launch examples
 
-Налаштуйте окреме середовище пілота за [інструкцією тестування](mcp-testing.md). Замініть `/absolute/path/to/.venv-mcp/bin/python` на абсолютний шлях до інтерпретатора зі встановленим extra. Залишайте `-I` і `-B` у конфігурації. Наведені блоки є прикладами для проєкту й не були застосовані.
+Set up a separate pilot environment following the [testing instructions](mcp-testing.md). Replace `/absolute/path/to/.venv-mcp/bin/python` with the absolute path of the interpreter that has the extra installed. Keep `-I` and `-B` in the configuration. These blocks are examples for a project and were not applied.
 
-**Claude Code, проєктний `.mcp.json`.** [Документація Claude Code](https://code.claude.com/docs/en/mcp)
+**Claude Code, project `.mcp.json`.** [Claude Code documentation](https://code.claude.com/docs/en/mcp)
 
 ```json
 {
@@ -38,7 +38,7 @@
 }
 ```
 
-**Codex, проєктний `.codex/config.toml` у довіреному робочому дереві.** [Документація Codex](https://developers.openai.com/codex/mcp)
+**Codex, project `.codex/config.toml` in a trusted working tree.** [Codex documentation](https://developers.openai.com/codex/mcp)
 
 ```toml
 [mcp_servers.pkams-synthetic]

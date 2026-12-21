@@ -1,21 +1,23 @@
 # PK & AMS Knowledge Service v0.4.2 · Stable Local Core MVP
 
-Локальний Python-сервіс для читання, пошуку, графа зв’язків, аудиту, керованого запису й відновлюваних архівних переміщень Markdown у PK & AMS. Режим за замовчуванням — лише читання. Незалежне рев’ю підтвердило готовність локального ядра v0.4.2. [Release Notes](RELEASE_NOTES.md) · [Історія версій](CHANGELOG.md)
+A local Python service for reading, searching, the link graph, auditing, guarded writes and recoverable archive moves of Markdown notes in PK & AMS. Read-only is the default mode. An independent review confirmed that the v0.4.2 local core is ready. [Release Notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · License: [MIT](LICENSE)
 
-Межі локального релізу та статус компонентів описано в [архітектурі](docs/architecture.md) й [архітектурних рішеннях](docs/decisions.md). Перевірка незалежної резервної копії описана в [плані відновлення](docs/backup-and-recovery.md).
+The scope of the local release and the status of its components are described in the [architecture](docs/architecture.md) and the [architecture decisions](docs/decisions.md). Verifying an independent backup is described in the [recovery plan](docs/backup-and-recovery.md).
 
-Стабільний v0.4.2 охоплює локальні CLI та ядро. Гілка Phase 5.1 додає [read-only MCP-пілот](docs/mcp-architecture.md) для вбудованих синтетичних даних. FastAPI, RAG, SeekRelay та віддалене розгортання залишаються запланованими. [Звіт стабільного релізу](docs/stable-release-report.md)
+The stable v0.4.2 covers the local CLI and core. The Phase 5.1 branch adds a [read-only MCP pilot](docs/mcp-architecture.md) for built-in synthetic data. FastAPI, RAG, SeekRelay and remote deployment remain planned. [Stable release report](docs/stable-release-report.md)
 
-## Запуск
+How this service fits into the larger system (scheduled agent tasks, a local model, a job tracker) is shown in the [system overview](docs/system-overview.md).
 
-Потрібні Python 3.12+, Linux із доступним `/proc/self/fd` та залежності з `pyproject.toml`. Створіть середовище в каталозі цього програмного проєкту або в іншому місці поза Obsidian Vault.
+## Getting started
+
+You need Python 3.12+, Linux with `/proc/self/fd` available, and the dependencies from `pyproject.toml`. Create the environment in this project's directory or anywhere else outside the Obsidian vault.
 
 ```bash
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -c constraints-v0.4.1.txt .
 ```
 
-Підставте свій корінь Obsidian в `ROOT`. У прикладах показано умовну фікстуру та нотатку `02_projects/Example.md`. За замовчуванням для внутрішніх посилань використовується батьківський каталог Knowledge Vault. Якщо Obsidian відкриває сам `KnowLedgeVault` як окреме сховище, передайте той самий шлях у `--vault-root` і `--obsidian-root`.
+Put your Obsidian root into `ROOT`. The examples use a sample fixture and the note `02_projects/Example.md`. By default, the parent directory of the Knowledge Vault is used for internal links. If Obsidian opens `KnowLedgeVault` itself as a separate vault, pass the same path to both `--vault-root` and `--obsidian-root`.
 
 ```bash
 ROOT='./fixtures/Obsidian'
@@ -26,15 +28,15 @@ VAULT="$ROOT/KnowLedgeVault"
 .venv/bin/knowledge-service --vault-root "$VAULT" backlinks --path '02_projects/Example.md'
 ```
 
-`get` і `backlinks` підтримують `--path` або `--id`. Шляхи команд відносні до `knowledge_root`. `get` друкує тіло, а `--json get` повертає також метадані й SHA-256 ревізію. Каталог, аудит і розв’язання ID читають актуальний каталог файлів і не створюють постійного індексу. JSON-аудит повертає підсумок і діагностику без тіла нотаток. Коди завершення — `0` для успішної команди, `1` для помилок цілісності або попереджень в `audit --strict`, `2` для помилки конфігурації, аргументу або недоступної цілі.
+`get` and `backlinks` accept `--path` or `--id`. Command paths are relative to `knowledge_root`. `get` prints the body, and `--json get` also returns the metadata and the SHA-256 revision. The catalogue, the audit and ID resolution read the current file tree and build no persistent index. The JSON audit returns a summary and diagnostics without note bodies. Exit codes: `0` for a successful command, `1` for integrity errors or warnings in `audit --strict`, `2` for a configuration error, a bad argument or an unavailable target.
 
-## Пошук і граф знань
+## Search and the knowledge graph
 
-`search` шукає цілі Unicode-слова у заголовку, Markdown-тілі й тегах. Для legacy до пошукових слів також входить шлях. NFC, Unicode casefold та уніфікація апострофів підтримують український, англійський і російський текст. Різні літери, зокрема `е` та `ё`, лишаються різними. Усі слова запиту мають знайтися хоча б в одному з полів. Порожній запит дозволяє використовувати лише фільтри.
+`search` looks for whole Unicode words in the title, the Markdown body and the tags. For legacy notes the path is searched too. NFC, Unicode casefolding and unified apostrophes support Ukrainian, English and Russian text. Different letters, such as `е` and `ё`, stay different. Every word of the query must occur in at least one of the fields. An empty query lets you use filters only.
 
-Фільтри комбінуються через AND. Повторені `--tag` вимагають усіх тегів, повторені `--project` — усіх підтверджених YAML-зв’язків `projects`. Проєкт передається відносним шляхом до нотатки або зареєстрованим ID. Межі `--created-from`, `--created-to`, `--updated-from` і `--updated-to` включні та мають формат `YYYY-MM-DD`. Тип і статус відповідають точним значенням YAML. У legacy-результатах ID, тип і статус порожні. Фільтри за відсутніми метаданими такі нотатки не вибирають.
+Filters are combined with AND. Repeated `--tag` requires all tags; repeated `--project` requires all confirmed YAML `projects` links. A project is given as a relative note path or a registered ID. The bounds `--created-from`, `--created-to`, `--updated-from` and `--updated-to` are inclusive and use `YYYY-MM-DD`. Type and status match the exact YAML values. In legacy results the ID, type and status are empty, and filters on missing metadata never select such notes.
 
-Для кожного унікального слова заголовок додає 8 балів, теги — 5, тіло — 2 за кожне з перших трьох входжень, шлях legacy — 2. Точний збіг послідовності слів запиту із заголовком додає 10 балів. Порядок — спадання оцінки, нормалізований шлях і фактичний шлях для розв’язання рівності. JSON-результат містить ID за наявності, шлях, SHA-256 ревізію, оцінку та фрагмент до 180 символів. `--limit` приймає 1–100, а `next_offset` підказує наступну сторінку. Між окремими запусками порядок сторінок може зміститися, якщо змінилися вхідні файли.
+For each distinct word, the title adds 8 points, tags 5, the body 2 for each of the first three occurrences, and a legacy path 2. An exact match of the query word sequence with the title adds 10 points. Results are ordered by descending score, then by the normalized path and the actual path to break ties. A JSON result holds the ID when present, the path, the SHA-256 revision, the score and a snippet of up to 180 characters. `--limit` takes 1–100, and `next_offset` points to the next page. Between separate runs the page order may shift if the input files changed.
 
 ```bash
 .venv/bin/knowledge-service --vault-root "$VAULT" --json search 'архів recovery' \
@@ -49,39 +51,39 @@ VAULT="$ROOT/KnowLedgeVault"
 .venv/bin/knowledge-service --vault-root "$VAULT" --json orphans --limit 10 --offset 0
 ```
 
-- `project-context` приймає керовану нотатку типу `project` або явно вибраний шлях до legacy-проєкту. Повертає корінь, підтверджених учасників і пов’язані нотатки. Учасники проєкту мають пріоритет на першому кроці. Бюджет уривків — 0–50 000 символів, типовий 8 000, до 1 200 на документ. Метадані та ребра мають окремі ліміти.
-- `related` і `graph` обходять підтверджені посилання в обох напрямках і включають вихідний вузол. Глибина — 0–8, ліміт вузлів — 1–100. `graph` без `--path` чи `--id` показує перші видимі вузли у стабільному порядку. Для нього `--depth` застосовується лише зі стартовою нотаткою.
-- `orphans` показує нотатки без підтверджених зв’язків з іншими видимими нотатками. Посилання на себе та вкладення залишаються у звіті, а ступінь нотатки для цієї перевірки не збільшується.
-- На сторінках ребер `--edge-limit` приймає 1–500, а `--edge-offset` дозволяє продовжити за `next_offset`. Нерозв’язані й неоднозначні ребра йдуть першими. Результат містить їхню кількість і загальну кількість ребер вибірки. Для неоднозначної цілі показано до 20 кандидатів разом із їхньою загальною кількістю. Діагностика у запитах має вікно до 100 записів і лічильники всіх виявлених проблем. Повний перелік повертає `audit`.
-- Архівні нотатки виключені за замовчуванням. `--include-archived` розширює область. Видиме посилання на прихований архів позначається окремо. Шаблони, вкладення та службові файли не індексуються. Їх можна бачити лише як фактичні цілі посилань.
+- `project-context` takes a managed note of type `project` or an explicitly chosen path to a legacy project. It returns the root, the confirmed members and related notes. Project members take priority at the first step. The excerpt budget is 0–50,000 characters, 8,000 by default, up to 1,200 per document. Metadata and edges have separate limits.
+- `related` and `graph` walk confirmed links in both directions and include the start node. Depth is 0–8, the node limit 1–100. `graph` without `--path` or `--id` shows the first visible nodes in a stable order; there `--depth` applies only with a start note.
+- `orphans` lists notes with no confirmed links to other visible notes. Self-links and attachments stay in the report but do not raise the note's degree for this check.
+- On edge pages `--edge-limit` takes 1–500, and `--edge-offset` continues from `next_offset`. Unresolved and ambiguous edges come first. The result holds their count and the total number of edges in the selection. For an ambiguous target up to 20 candidates are shown with their total count. Diagnostics in queries have a window of up to 100 records plus counters of all problems found. `audit` returns the full list.
+- Archived notes are excluded by default; `--include-archived` widens the scope. A visible link to a hidden archive note is marked separately. Templates, attachments and service files are not indexed; they appear only as actual link targets.
 
-CLI збирає read-only зріз із чинного аудиту для кожного запуску. Багаторазовий виклик `SearchIndex` у Python може використовувати один зріз. Результати з помилками аудиту залишаються доступні, а CLI повертає код `1`. Методика та вимірювання наведені в [docs/benchmarks.md](docs/benchmarks.md).
+The CLI builds a read-only snapshot from a fresh audit on each run. Repeated `SearchIndex` calls in Python can share one snapshot. Results with audit errors stay available, and the CLI returns code `1`. The method and measurements are in [docs/benchmarks.md](docs/benchmarks.md).
 
-Для Python-клієнта `AuditVault.run()` повертає спільний `AuditReport`. Передайте його до `SearchIndex` і `KnowledgeGraph` для роботи з тим самим зрізом. `SearchIndex.search()` повертає `SearchPage`. `KnowledgeGraph` надає `get_project_context()`, `get_related_notes()`, `get_knowledge_graph()` і `find_orphan_notes()`. CLI перетворює аргументи й серіалізує повернені моделі. Це дозволяє повторно використовувати фільтри, обхід і ліміти в майбутніх адаптерах.
+For a Python client, `AuditVault.run()` returns a shared `AuditReport`. Pass it to `SearchIndex` and `KnowledgeGraph` to work with the same snapshot. `SearchIndex.search()` returns a `SearchPage`. `KnowledgeGraph` provides `get_project_context()`, `get_related_notes()`, `get_knowledge_graph()` and `find_orphan_notes()`. The CLI converts arguments and serializes the returned models, so future adapters can reuse the filters, traversal and limits.
 
-## Гарантії Phase 4.1
+## Phase 4.1 guarantees
 
-- Читання за ID та ID-селектори запитів повертають `duplicate_id` за відомого дубля. Неповний або нестабільний огляд ID повертає `id_inventory_unknown`. Читання за шляхом лишається доступним. Змістовна зміна зареєстрованої нотатки вимагає підтвердженого єдиного власника ID під блокуванням Vault.
-- `audit --json` повідомляє `id_inventory_complete` і стан `recovery`. У разі pending, пошкодженого або недоступного журналу аудит повертає код `1`. `recovery-status` і `recover --dry-run` повертають `1` для `cancel_pending`, `complete_move`, `finalize_move` і `manual_review`. Чистий і підтверджений завершений стан дають `0`. Відмова у встановленні доступу до Vault або lock дає `2`, а невідомий результат публікації дає `3`.
-- Create перевіряє, чи новий шлях змінить ціль вже підтвердженого посилання. Наприклад, поява другої нотатки з однаковим іменем може зробити коротке вікіпосилання неоднозначним. Dry-run і запис повертають `create_link_conflict` перед публікацією. Кваліфікований шлях зі сталою ціллю лишається допустимим.
-- Граф повертає файловий стан ребра разом із `validity` та `validation_code`. `rejected` означає, що файл знайдено або має діагностичний слід, але типізований зв’язок відхилений. Таке ребро залишається у звіті та в `rejected_total`, входить до `unresolved_total` і не впливає на обхід, backlinks, проєктні фільтри або сиріт. `legacy_unverified` позначає фактичне посилання на legacy без підтвердження типу. Його можна використовувати для навігації з окремим лічильником `legacy_unverified_total`.
-- Уривки показують збіг і в довгому заголовку, тегі та legacy-шляху. Повторювані заголовки зберігають сумісні Markdown-якорі з лінійною кількістю перевірок суфіксів. Діагностика валідації YAML використовує сталі безпечні повідомлення. Суто числові теги відхиляються у YAML та фільтрах.
+- Reads by ID and ID selectors in queries return `duplicate_id` for a known duplicate. An incomplete or unstable ID inventory returns `id_inventory_unknown`. Reads by path stay available. A content change of a registered note requires a confirmed single owner of the ID under the vault lock.
+- `audit --json` reports `id_inventory_complete` and the `recovery` state. With a pending, damaged or unavailable journal the audit returns code `1`. `recovery-status` and `recover --dry-run` return `1` for `cancel_pending`, `complete_move`, `finalize_move` and `manual_review`. A clean or a confirmed completed state gives `0`. A refused access to the vault or the lock gives `2`, and an unknown publication result gives `3`.
+- Create checks whether the new path would change the target of an already confirmed link. For example, a second note with the same name could make a short wikilink ambiguous. Dry run and write return `create_link_conflict` before publishing. A qualified path with a stable target stays allowed.
+- The graph returns the file state of an edge together with `validity` and `validation_code`. `rejected` means that the file was found or left a diagnostic trace but the typed link was rejected. Such an edge stays in the report and in `rejected_total`, counts in `unresolved_total` and does not affect traversal, backlinks, project filters or orphans. `legacy_unverified` marks an actual link to a legacy note without a confirmed type; it can be used for navigation and has its own counter `legacy_unverified_total`.
+- Snippets show the match in a long title, a tag and a legacy path too. Repeated headings keep compatible Markdown anchors with a linear number of suffix checks. YAML validation diagnostics use fixed safe messages. Purely numeric tags are rejected in YAML and in filters.
 
-Перевірений набір залежностей у `constraints-v0.4.1.txt` застосовується і до v0.4.2. Мінімальна версія `markdown-it-py` — 4.3.0. Попередні виправлення підсумовано в [історії версій](CHANGELOG.md).
+The verified dependency set in `constraints-v0.4.1.txt` also applies to v0.4.2. The minimum `markdown-it-py` version is 4.3.0. Earlier fixes are summarized in the [changelog](CHANGELOG.md).
 
-## Гарантії Phase 4.2
+## Phase 4.2 guarantees
 
-- Read-only перевірка recovery читає канонічний журнал і для вкладеного Knowledge Vault. Чистий журнал дозволяє читання за ID, якщо інвентар повний. Pending, пошкоджений журнал і помилки доступу залишають ID недоступним. Для запису канонічний журнал має бути поза налаштованим коренем Obsidian.
-- Невалідне джерело YAML-зв’язку дає `invalid_note_source`. Відхилене ребро видно в аудиті й графі, а членство в проєкті через нього не зараховується. Фактичні посилання з Markdown-тіла лишаються доступними як окремі ребра. Валідні архівні учасники проєкту доступні після явного включення архіву.
-- Каталог володіє власним знімком. Він звіряє шлях, ID метаданих і індексований ID. Мапи доступні лише для читання, вкладені метадані копіюються на вході й під час отримання. Зміна отриманого Python-об’єкта не змінює каталог, граф або пошуковий зріз. Для перегляду нових даних збирається новий зріз.
+- The read-only recovery check reads the canonical journal for a nested Knowledge Vault too. A clean journal allows reads by ID when the inventory is complete. A pending or damaged journal and access errors keep IDs unavailable. For writes the canonical journal must be outside the configured Obsidian root.
+- An invalid source of a YAML link gives `invalid_note_source`. The rejected edge is visible in the audit and the graph, and project membership through it is not counted. Actual links from the Markdown body stay available as separate edges. Valid archived project members are available once the archive is included explicitly.
+- The catalogue owns its own snapshot. It reconciles the path, the metadata ID and the indexed ID. Maps are read-only; nested metadata is copied on input and on retrieval. Changing a returned Python object does not change the catalogue, the graph or the search snapshot. To see new data, build a new snapshot.
 
-Підсумок релізної перевірки наведено в [Release Notes](RELEASE_NOTES.md). Серверну межу описано в [проєкті безпеки серверного шару](docs/server-security-boundaries.md).
+The release check summary is in the [Release Notes](RELEASE_NOTES.md). The server boundary is described in the [server-layer security design](docs/server-security-boundaries.md).
 
 ## Write Mode
 
-**Перед Write Mode повністю закрийте Obsidian і зупиніть синхронізацію, редактори та інші процеси, що можуть записувати у Vault.** Утримуйте їх зупиненими до завершення команди. Флаги `--write --external-writers-stopped` підтверджують виконання цієї умови. Сервіс не виявляє зовнішні записувачі. `flock` на дескрипторі кореневого каталогу серіалізує процеси самого сервісу на одній локальній Linux-файловій системі. Вказуйте `--lock-timeout` у секундах перед підкомандою. Початкове значення — 5.
+**Before Write Mode, close Obsidian completely and stop sync, editors and any other processes that may write to the vault.** Keep them stopped until the command finishes. The flags `--write --external-writers-stopped` confirm this condition. The service does not detect external writers. `flock` on the root directory descriptor serializes the service's own processes on one local Linux file system. Give `--lock-timeout` in seconds before the subcommand; the default is 5.
 
-Під час випробувань використовуйте шлях до **ізольованої фікстури**. Для попереднього перегляду прапорці активації Write Mode не потрібні.
+For trials, use the path of an **isolated fixture**. A preview needs no Write Mode flags.
 
 ```bash
 DEMO='./fixtures/isolated/KnowLedgeVault'
@@ -93,7 +95,7 @@ NOTE='01_ideas/Нова ідея.md'
 .venv/bin/knowledge-service --vault-root "$DEMO" --json get --path "$NOTE"
 ```
 
-Перед кожним оновленням встановіть `REV` у значення `revision` із попереднього успішного читання або запису.
+Before each update, set `REV` to the `revision` value from the previous successful read or write.
 
 ```bash
 .venv/bin/knowledge-service --vault-root "$DEMO" --write --external-writers-stopped patch \
@@ -104,23 +106,23 @@ NOTE='01_ideas/Нова ідея.md'
   --path "$NOTE" --expected-revision "$REV"
 ```
 
-У команді `replace-body` можна передати `--body` замість UTF-8 на stdin. `create` створює чернетку з початковим статусом типу. Прапорець `create --register` призначає UUIDv4 у тій самій атомарній операції. Повторна реєстрація з поточною ревізією повертає чинний ID без нового запису. Застаріла ревізія повертає `revision_conflict` та фактичну ревізію. `--dry-run` повертає запропоновану ревізію без зміни файлів. UUID із попереднього перегляду не резервується. `create --metadata` приймає JSON-об’єкт із редагованими полями (`status`, `author`, `projects`, `related`, `tags`, поля типу) і задає їх у тій самій атомарній операції. Правила збігаються з `patch`: незмінні поля, статус `archived`, значення інших типів і дубльовані ключі JSON відхиляються.
+`replace-body` also accepts `--body` instead of UTF-8 on stdin. `create` makes a draft with the type's initial status. The `create --register` flag assigns a UUIDv4 in the same atomic operation. Registering again with the current revision returns the existing ID without a new write. A stale revision returns `revision_conflict` and the actual revision. `--dry-run` returns the proposed revision without changing files; a UUID from a preview is not reserved. `create --metadata` takes a JSON object with editable fields (`status`, `author`, `projects`, `related`, `tags`, type fields) and sets them in the same atomic operation. The rules are the same as for `patch`: immutable fields, the `archived` status, values of other types and duplicate JSON keys are rejected.
 
-Для Create папка типу вже має існувати. Редагування доступне для валідних активних нотаток у штатних папках. Patch приймає JSON-об’єкт і змінює лише визначені поля. `null` допустимий для необов’язкових дат, які підтримує схема. Нова нотатка отримує приватний режим `0600`. Оновлення зберігає звичайний режим доступу, власника та групу. Запис відхиляється, якщо для збереження його атрибутів потрібні ACL, xattrs або спеціальні біти режиму.
+For Create, the type's folder must already exist. Editing is available for valid active notes in the standard folders. Patch takes a JSON object and changes only the given fields. `null` is allowed for optional dates that the schema supports. A new note gets the private mode `0600`. An update keeps the regular access mode, owner and group. A write is refused if keeping the file's attributes would need ACLs, xattrs or special mode bits.
 
-Публікація нового файла вимагає підтримки `renameat2(RENAME_NOREPLACE)` у libc, ядрі й локальній файловій системі. Оновлення використовує `os.replace`. Файл і цільовий каталог синхронізуються через `fsync`. SHA-256 звіряється на тимчасовому файлі перед публікацією та на результаті після неї. Якщо стан після публікації неможливо підтвердити, CLI повертає `commit_unknown`, запропоновану ревізію і код `3`. Для запису одного файла перечитайте поточну ревізію. Для переміщення перевірте журнал через `recovery-status`. Аудит повідомляє про приховані тимчасові файли `.pkams-write-*.tmp` без читання їхнього вмісту.
+Publishing a new file requires `renameat2(RENAME_NOREPLACE)` support in libc, the kernel and the local file system. An update uses `os.replace`. The file and the target directory are synced with `fsync`. SHA-256 is checked on the temporary file before publishing and on the result after it. If the state after publishing cannot be confirmed, the CLI returns `commit_unknown`, the proposed revision and code `3`. For a single-file write, read the current revision again; for a move, check the journal with `recovery-status`. The audit reports hidden temporary files `.pkams-write-*.tmp` without reading their content.
 
-## Режим обмеженого записувача
+## Scoped writer mode
 
-Режим `--scoped-writer` дає змогу записувати машинні нотатки Agent Feeds при відкритому Obsidian. Він замінює `--external-writers-stopped` і дозволяє лише три операції:
+The `--scoped-writer` mode lets Agent Feeds write machine notes while Obsidian is open. It replaces `--external-writers-stopped` and allows only three operations:
 
-- `create` нової нотатки всередині папки з `--scope`;
-- `archive` такої нотатки в `09_archive/agent-feeds/…` з явним `--to`;
-- `recover` незавершеного перенесення, яке почав цей режим.
+- `create` of a new note inside a `--scope` folder;
+- `archive` of such a note into `09_archive/agent-feeds/…` with an explicit `--to`;
+- `recover` of an unfinished move that this mode started.
 
-`patch`, `replace-body`, `register`, `restore` і будь-який шлях поза дозволеними папками повертають `scope_denied`. Наявна нотатка в цьому режимі ніколи не перезаписується.
+`patch`, `replace-body`, `register`, `restore` and any path outside the allowed folders return `scope_denied`. In this mode an existing note is never overwritten.
 
-`--scope` можна повторювати. Кожна папка має вигляд `<активна папка типу>/agent-feeds[/…]`, наприклад `04_research/agent-feeds/tech-radar`. Сегменти порівнюються точно, з урахуванням регістру. Шляхи з `..`, порожніми сегментами, символьними посиланнями або поза Vault відхиляються. Неприпустима папка, `--scope` без `--scoped-writer`, `--scoped-writer` без `--scope` або разом із `--external-writers-stopped` повертають `invalid_scope`.
+`--scope` can be repeated. Each folder has the form `<active type folder>/agent-feeds[/…]`, for example `04_research/agent-feeds/tech-radar`. Segments are compared exactly, case-sensitively. Paths with `..`, empty segments, symbolic links or outside the vault are rejected. An invalid folder, `--scope` without `--scoped-writer`, `--scoped-writer` without `--scope` or together with `--external-writers-stopped` return `invalid_scope`.
 
 ```bash
 SCOPE='04_research/agent-feeds/tech-radar'
@@ -132,19 +134,19 @@ SCOPE='04_research/agent-feeds/tech-radar'
   --to '09_archive/agent-feeds/tech-radar/2026-12-09 · Приклад.md'
 ```
 
-Новий файл публікується атомарно без перезапису. Якщо Obsidian саме створив файл з тим самим іменем, команда поверне `already_exists` і не змінить його. Блокування Vault, перевірка ревізії та журнал перенесень працюють як у Write Mode. Межу папок перевіряють і команди, і шар сховища перед кожною файловою операцією.
+A new file is published atomically without overwriting. If Obsidian has just created a file with the same name, the command returns `already_exists` and leaves it untouched. The vault lock, the revision check and the move journal work as in Write Mode. Both the commands and the storage layer check the folder boundary before every file operation.
 
-Машинні нотатки посилаються одна на одну лише за іменем файла, наприклад `[[2026-12-09 · Приклад]]`. Таке посилання лишається чинним після архівування. Посилання з повним шляхом на машинну нотатку блокує її перенесення з `move_link_conflict`.
+Machine notes link to each other by file name only, for example `[[2026-12-09 · Приклад]]`. Such a link stays valid after archiving. A full-path link to a machine note blocks its move with `move_link_conflict`.
 
-Ручні записи в інші частини Vault і далі виконуються лише в режимі Single Writer.
+Manual writes to other parts of the vault still run only in Single Writer mode.
 
-## Архівування та повернення
+## Archiving and restoring
 
-`archive` переміщує зареєстровану активну нотатку. Типова ціль — `09_archive/<назва файла>.md`. `--to` дає змогу явно вказати інший шлях у вже наявному архівному каталозі. `restore` вимагає явний `--to` у штатній папці початкового типу. Модель YAML 1.0 не зберігає попередній шлях. Початковий статус відновлюється з `archived_from_status`. ID, початковий тип, `created`, точні байти тіла та невідомі безпечні поля зберігаються. Сервісний `delete_note` використовує той самий сценарій архівування.
+`archive` moves a registered active note. The default target is `09_archive/<file name>.md`; `--to` lets you give another path in an existing archive folder. `restore` requires an explicit `--to` in a standard folder of the original type, because the YAML 1.0 model does not keep the previous path. The original status is restored from `archived_from_status`. The ID, the original type, `created`, the exact body bytes and unknown safe fields are kept. The service's `delete_note` uses the same archiving flow.
 
-Перед переміщенням сервіс порівнює розв’язання посилань до й після запропонованої зміни шляху. Зв’язки, які зберігають ціль, залишаються чинними. Переміщення блокується за ризику зміни цілі, розриву вихідного відносного посилання, неоднозначності або неможливості перевірити локальне посилання. Перевірка охоплює видимі Markdown-файли налаштованого Knowledge Vault, включно з документацією й шаблонами як потенційними джерелами. Складні фрагменти, локальні HTML-посилання та URI можуть вимагати ручного перегляду. Backlinks зберігаються у вихідних файлах без переписування.
+Before a move, the service compares link resolution before and after the proposed path change. Links that keep their target stay valid. The move is blocked if a target could change, an outgoing relative link would break, a link would become ambiguous or a local link cannot be checked. The check covers the visible Markdown files of the configured Knowledge Vault, including documentation and templates as possible sources. Complex fragments, local HTML links and URIs may need a manual review. Backlinks are kept in the source files without rewriting.
 
-На ізольованій фікстурі приклад архівування та повернення має такий вигляд. `REV` — ревізія активної нотатки, а `ARCHIVED_REV` — ревізія, повернута командою `archive`.
+On an isolated fixture, archiving and restoring look like this. `REV` is the revision of the active note, and `ARCHIVED_REV` the revision returned by `archive`.
 
 ```bash
 ARCHIVED='09_archive/Нова ідея.md'
@@ -156,11 +158,11 @@ ARCHIVED='09_archive/Нова ідея.md'
   --path "$ARCHIVED" --to "$NOTE" --expected-revision "$ARCHIVED_REV"
 ```
 
-## Журнал і recovery
+## Journal and recovery
 
-Журнал має канонічне розташування `<knowledge_root.parent.parent>/.pkams-recovery-<SHA-256 абсолютного knowledge_root>`. Для запису цей каталог має бути поза налаштованим коренем Obsidian, під керуванням того самого користувача. Режими доступу — `0700` для каталогу й `0600` для запису. Журнал містить ідентифікатор операції, відносні шляхи, ревізії SHA-256 та файлові ідентичності. Тіло нотатки зберігається лише в Markdown. До завершення recovery зберігайте корінь Vault і журнал за їхніми поточними шляхами.
+The journal has the canonical location `<knowledge_root.parent.parent>/.pkams-recovery-<SHA-256 of the absolute knowledge_root>`. For writes this directory must be outside the configured Obsidian root and owned by the same user. Access modes are `0700` for the directory and `0600` for records. The journal holds the operation ID, relative paths, SHA-256 revisions and file identities. The note body is stored only in Markdown. Keep the vault root and the journal at their current paths until recovery is complete.
 
-Сервіс синхронізує підготовлений файл і довговічний намір, публікує ціль без перезапису та перевіряє цільові байти й ідентичність. Лише після цього він прибирає початковий запис каталогу та синхронізує каталог джерела. `pending.json` атомарно стає термінальним записом `completed-*.json` або `cancelled-*.json`. Чинний чи пошкоджений `pending.json` блокує нові мутації.
+The service syncs the prepared file and a durable intent, publishes the target without overwriting and checks the target bytes and identity. Only then does it remove the original directory entry and sync the source directory. `pending.json` atomically becomes a terminal record `completed-*.json` or `cancelled-*.json`. A current or damaged `pending.json` blocks new mutations.
 
 ```bash
 .venv/bin/knowledge-service --vault-root "$DEMO" --json recovery-status
@@ -168,48 +170,52 @@ ARCHIVED='09_archive/Нова ідея.md'
 .venv/bin/knowledge-service --vault-root "$DEMO" --write --external-writers-stopped recover
 ```
 
-| Стан | Дія recovery |
+| State | Recovery action |
 | --- | --- |
-| `clean` | Довговічної незавершеної операції немає. |
-| `cancel_pending` | Джерело збігається, ціль відсутня. Прибирається лише перевірений тимчасовий файл операції й фіксується скасування. |
-| `complete_move` | Джерело й опублікована ціль збігаються. Унікальність ID і посилання перевіряються повторно перед завершенням. |
-| `finalize_move` | Джерела вже немає, ціль збігається. Каталоги синхронізуються й журнал закривається. |
-| `manual_review` | Є розбіжність, неможливо перевірити дані або зв’язки. Усі наявні файли зберігаються. |
+| `clean` | There is no durable unfinished operation. |
+| `cancel_pending` | The source matches and the target is missing. Only the verified temporary file of the operation is removed, and the cancellation is recorded. |
+| `complete_move` | The source and the published target match. ID uniqueness and links are checked again before completion. |
+| `finalize_move` | The source is already gone and the target matches. Directories are synced and the journal is closed. |
+| `manual_review` | There is a mismatch, or data or links cannot be checked. All existing files are kept. |
 
-У стані `manual_review` збережіть доступні версії та журнал для ручного звіряння. Примусової команди завершення немає. Повторний `recover` після термінального результату повертає `clean`. Переривання до публікації `pending.json` може лишити приховані підготовчі файли без незавершеного наміру. До цієї межі знання лишаються в початковому файлі. При `commit_unknown` CLI показує операційний ID, якщо намір було підготовлено.
+In the `manual_review` state, keep the available versions and the journal for a manual reconciliation. There is no forced completion command. A repeated `recover` after a terminal result returns `clean`. An interruption before `pending.json` is published may leave hidden preparation files without an unfinished intent; up to that point the knowledge stays in the original file. On `commit_unknown` the CLI shows the operation ID if the intent was prepared.
 
-## Структура пакета
+## Package structure
 
-| Модуль | Призначення |
+| Module | Purpose |
 | --- | --- |
-| `config.py` | Межі Knowledge Vault і Obsidian, ліміти розміру файла й глибини обходу. |
-| `domain.py` | Дев’ять моделей, статуси, правила архіву й результати читання. |
-| `yaml_codec.py` | Виділення frontmatter, обмеження YAML, діагностика та SHA-256 точних байтів. |
-| `repository.py` | Інтерфейс читання та Linux-реалізація з дескрипторами каталогів. |
-| `links.py` | Розбір Markdown і вікіпосилань та локальний пошук цілей. |
-| `audit.py` | Каталог ID, зворотні зв’язки й перевірка цілісності. |
-| `write_service.py` | Сценарії Create, Patch, ReplaceBody та Register з перевіркою схеми, ID і нових структурованих зв’язків. |
-| `write_storage.py` | Режим запису, міжпроцесне блокування, повторна перевірка ревізії, атомарна публікація та межі режиму обмеженого записувача. |
-| `yaml_writer.py` | Round-trip редагування YAML зі збереженням незміненого Markdown-тіла. |
-| `archive.py` | Архівування, логічне видалення, повернення й ідемпотентне відновлення. |
-| `journal.py` | Контрольна сума наміру, приватний журнал і довговічні переходи станів. |
-| `move_links.py` | Порівняння вхідних та вихідних посилань до і після переміщення. |
-| `search.py`, `query_types.py` | Unicode-токенізація, фільтри, ранжування, сторінки результатів і спільні моделі запитів. |
-| `knowledge_graph.py` | Типізований граф, контекст проєкту, пов’язані й ізольовані нотатки. |
-| `cli.py`, `query_cli.py` | Локальні команди, перетворення параметрів та представлення результатів. |
+| `config.py` | Knowledge Vault and Obsidian boundaries, file size and traversal depth limits. |
+| `domain.py` | Nine models, statuses, archive rules and read results. |
+| `yaml_codec.py` | Frontmatter extraction, YAML restrictions, diagnostics and SHA-256 of the exact bytes. |
+| `repository.py` | The read interface and a Linux implementation with directory descriptors. |
+| `links.py` | Markdown and wikilink parsing and local target lookup. |
+| `audit.py` | The ID catalogue, backlinks and the integrity check. |
+| `write_service.py` | Create, Patch, ReplaceBody and Register with schema, ID and new structured link checks. |
+| `write_storage.py` | Write mode, the inter-process lock, revision re-check, atomic publishing and the scoped writer boundary. |
+| `yaml_writer.py` | Round-trip YAML editing that keeps the unchanged Markdown body. |
+| `archive.py` | Archiving, logical deletion, restoring and idempotent recovery. |
+| `journal.py` | Intent checksum, the private journal and durable state transitions. |
+| `move_links.py` | Comparison of incoming and outgoing links before and after a move. |
+| `search.py`, `query_types.py` | Unicode tokenization, filters, ranking, result pages and shared query models. |
+| `knowledge_graph.py` | The typed graph, project context, related and isolated notes. |
+| `cli.py`, `query_cli.py` | Local commands, parameter conversion and result presentation. |
 
-## Межі перевірок
+## Limits of the checks
 
-- Нотатки без frontmatter або без `schema_version` читаються як legacy. Коректна активна нотатка з `id: ""` є draft, із присвоєним ID — registered. Archived потребує ID, початкового статусу, дат і розташування під `09_archive`. Помилки структури дають invalid. Інша рядкова версія дає unsupported_version. Відомі додаткові поля перевіряються за типом, а невідомі прості YAML-дані зберігаються в результаті читання.
-- Підтримуються UTF-8, початковий UTF-8 BOM і CRLF. YAML приймає один mapping із рядковими ключами. Повторні ключі, anchors, aliases, merge keys, явні теги, зайві YAML-документи й нерозгорнуті змінні в метаданих дають помилку. Точна дата без лапок читається з попередженням. Ревізія завжди обчислюється від початкових байтів файла, включно з BOM і роздільниками рядків.
-- Шаблони, вкладення й кореневі службові документи враховано як можливі цілі посилань. Каталог нотаток і перевірка YAML пропускають їх. Приховані шляхи, символьні посилання, файли з кількома жорсткими посиланнями та переходи на інший файловий пристрій виключені. Локальне читання покладається на довірений корінь і звичайну файлову систему Linux. Довіреність вкладених bind mounts того самого пристрою є вимогою до середовища.
-- Розв’язуються прямі й відносні локальні посилання, однозначні короткі вікіназви, Markdown-посилання з визначенням, прості заголовки й блоки. Backlinks містять розв’язані зв’язки. Складні фрагменти можуть дістати попередження. Сирі HTML-посилання, альтернативні Obsidian-адреси й зовнішні URL не перевіряються. Markdown розбирає `markdown-it-py`, рендеринг HTML не виконується.
-- Індивідуальні читання перевіряють зміну файла. Аудит порівнює інвентар до й після читання та позначає виявлені зміни. Огляд дерева не є транзакційним знімком під час редагування іншим застосунком.
+- Notes without frontmatter or without `schema_version` are read as legacy. A valid active note with `id: ""` is a draft; with an assigned ID it is registered. Archived requires an ID, the original status, dates and a location under `09_archive`. Structure errors give invalid; another string version gives unsupported_version. Known extra fields are checked by type, and unknown simple YAML data is kept in the read result.
+- UTF-8, a leading UTF-8 BOM and CRLF are supported. YAML accepts one mapping with string keys. Duplicate keys, anchors, aliases, merge keys, explicit tags, extra YAML documents and unexpanded variables in metadata give an error. An exact date without quotes is read with a warning. The revision is always computed from the original file bytes, including the BOM and line separators.
+- Templates, attachments and root service documents count as possible link targets; the note catalogue and the YAML check skip them. Hidden paths, symbolic links, files with several hard links and crossings to another file device are excluded. Local reading relies on a trusted root and a regular Linux file system. Trust in nested bind mounts of the same device is a requirement on the environment.
+- Direct and relative local links, unambiguous short wiki names, Markdown reference links, simple headings and blocks are resolved. Backlinks contain the resolved links. Complex fragments may get a warning. Raw HTML links, alternative Obsidian addresses and external URLs are not checked. Markdown is parsed by `markdown-it-py`; no HTML is rendered.
+- Individual reads check for file changes. The audit compares the inventory before and after reading and marks detected changes. A tree scan is not a transactional snapshot while another application edits files.
 
-## Тести
+## Tests
 
 ```bash
 .venv/bin/python -m unittest discover -v
 ```
 
-Тести використовують синтетичні тимчасові каталоги, реальні конкуруючі процеси та ін’єкції відмов. Для запуску напряму з checkout можна задати `PYTHONPATH=src`. `SIGKILL` перевіряється на 13 межах переміщення, включно із синхронізацією наміру, публікацією цілі, прибиранням джерела та закриттям журналу. Окремо тести переривають саме recovery і повернення з архіву. Це перевірка завершення процесу, а довговічність при відключенні живлення залежить від локальної файлової системи та пристрою. Режим обмеженого записувача має окремий набір тестів: заборонені операції, вихід за межі папок, архівування з посиланнями, блокування Vault, гонка із зовнішнім записувачем і recovery.
+The tests use synthetic temporary directories, real competing processes and fault injection. To run straight from a checkout, set `PYTHONPATH=src`. `SIGKILL` is tested at 13 points of a move, including syncing the intent, publishing the target, removing the source and closing the journal. Separate tests interrupt recovery itself and restoring from the archive. This checks process termination; durability on power loss depends on the local file system and device. The scoped writer mode has its own test set: forbidden operations, leaving the folder boundary, archiving with links, the vault lock, a race with an external writer and recovery.
+
+## License
+
+[MIT](LICENSE).
