@@ -47,3 +47,6 @@ backups/
 # Local AI workflow
 .aider*
 .workflow/
+
+# README diagram generators (readme-flow-diagram skill)
+.diagram/

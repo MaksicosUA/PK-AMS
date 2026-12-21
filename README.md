@@ -6,7 +6,16 @@ The scope of the local release and the status of its components are described in
 
 The stable v0.4.2 covers the local CLI and core. The Phase 5.1 branch adds a [read-only MCP pilot](docs/mcp-architecture.md) for built-in synthetic data. FastAPI, RAG, SeekRelay and remote deployment remain planned. [Stable release report](docs/stable-release-report.md)
 
-How this service fits into the larger system (scheduled agent tasks, a local model, a job tracker) is shown in the [system overview](docs/system-overview.md).
+How this service fits into the larger system (scheduled agent tasks, a local model, a job tracker) is shown in the [system overview](docs/system-overview.md); the scheduler's n8n workflows are described in [docs/workflows.md](docs/workflows.md).
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ks-flow-dark.svg">
+  <img alt="Knowledge Service request flow: a command passes the root limits, a safe read with directory descriptors, YAML parsing with a SHA-256 revision and an audit of IDs, links and recovery state; queries then search or walk the graph on that snapshot and answer with text or JSON; writes happen only with write flags and pass a write gate, the vault lock, the revision check, a link check and an atomic publish; archive and restore record a durable journal that recovery uses after a crash; unsafe paths, duplicate IDs, scope, revision and link conflicts refuse the request." src="docs/assets/ks-flow-light.svg">
+</picture>
+
+Every command reads the vault fresh: safe file access, YAML 1.0 validation, a SHA-256 revision of each file and an audit of IDs and links. Queries run on that snapshot. Writes are off unless you ask for them, and then each one must pass the write mode check, the vault lock, the expected revision and a link check before an atomic publish; moves also go through a durable journal, so an interrupted move can be recovered.
 
 ## Getting started
 

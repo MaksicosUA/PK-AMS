@@ -71,6 +71,8 @@ Design choices behind it:
 
 ## The n8n workflows
 
+Each workflow has its own diagram and description in [workflows.md](workflows.md).
+
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `AF · Pipeline` | Schedule every 15 min, and n8n start | `POST /tick`; for each started run, waits on `GET /runs/{id}?wait=60` until it ends; sends a short summary to Telegram. A refused connection (workstation off) ends quietly; other errors go to `AF · Errors`. |

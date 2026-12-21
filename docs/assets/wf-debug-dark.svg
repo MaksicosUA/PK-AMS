@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 738" width="1280" height="738" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>AF · Debug workflow</title>
+<defs><filter id="s" x="-10%" y="-10%" width="120%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#00000066"/></filter><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6e7681"/></marker><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f81f7"/></marker><marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d29922"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e5534b"/></marker><marker id="ae" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2da44e"/></marker><marker id="av" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8957e5"/></marker></defs>
+<rect x="0" y="0" width="1280" height="738" rx="20" fill="#0d1117"/>
+<g transform="translate(40,0)">
+<text x="0" y="52" font-size="26" font-weight="700" fill="#e6edf3">AF · Debug: dry runs for tuning prompts</text>
+<text x="0" y="80" font-size="15" fill="#9198a1">D1 → D8 is the path. Violet: the MCP entry and limits. Red: a run the runner refused. Nothing is ever written.</text>
+<text x="0" y="146" font-size="13" font-weight="700" letter-spacing="1.2" fill="#9198a1">CHOOSE WHAT TO TRY</text>
+<g filter="url(#s)"><rect x="0.0" y="190" width="210" height="138" rx="14" fill="#161b22" stroke="#30363d"/></g>
+<rect x="0.0" y="204" width="4" height="110" rx="2" fill="#2f81f7"/>
+<rect x="16.0" y="204" width="32" height="24" rx="12" fill="#2f81f722"/>
+<text x="32.0" y="221" font-size="13" font-weight="700" text-anchor="middle" fill="#2f81f7">D1</text>
+<text x="58.0" y="222" font-size="17" font-weight="650" fill="#e6edf3">Form</text>
+<text x="16.0" y="254" font-size="14" fill="#9198a1">Model and rounds (1–10) on</text>
+<text x="16.0" y="274" font-size="14" fill="#9198a1">page one.</text>
+<g filter="url(#s)"><rect x="247.5" y="190" width="210" height="138" rx="14" fill="#161b22" stroke="#30363d"/></g>
+<rect x="247.5" y="204" width="4" height="110" rx="2" fill="#2f81f7"/>
+<rect x="263.5" y="204" width="32" height="24" rx="12" fill="#2f81f722"/>
+<text x="279.5" y="221" font-size="13" font-weight="700" text-anchor="middle" fill="#2f81f7">D2</text>
+<text x="305.5" y="222" font-size="17" font-weight="650" fill="#e6edf3">Prompts</text>
+<text x="263.5" y="254" font-size="14" fill="#9198a1">Page two lists every task&#x27;s</text>
+<text x="263.5" y="274" font-size="14" fill="#9198a1">main prompt and variants</text>
+<text x="263.5" y="294" font-size="14" fill="#9198a1">from GET /tasks.</text>
+<g filter="url(#s)"><rect x="495.0" y="190" width="210" height="138" rx="14" fill="#161b22" stroke="#30363d"/></g>
+<rect x="495.0" y="204" width="4" height="110" rx="2" fill="#2f81f7"/>
+<rect x="511.0" y="204" width="32" height="24" rx="12" fill="#2f81f722"/>
+<text x="527.0" y="221" font-size="13" font-weight="700" text-anchor="middle" fill="#2f81f7">D3</text>
+<text x="553.0" y="222" font-size="17" font-weight="650" fill="#e6edf3">Run list</text>
+<text x="511.0" y="254" font-size="14" fill="#9198a1">Prompts alternate A B, B A</text>
+<text x="511.0" y="274" font-size="14" fill="#9198a1">per round; at most 10 runs.</text>
+<g filter="url(#s)"><rect x="742.5" y="190" width="210" height="138" rx="14" fill="#161b22" stroke="#30363d"/></g>
+<rect x="742.5" y="204" width="4" height="110" rx="2" fill="#2f81f7"/>
+<rect x="758.5" y="204" width="32" height="24" rx="12" fill="#2f81f722"/>
+<text x="774.5" y="221" font-size="13" font-weight="700" text-anchor="middle" fill="#2f81f7">D4</text>
+<text x="800.5" y="222" font-size="17" font-weight="650" fill="#e6edf3">Start run</text>
+<text x="758.5" y="254" font-size="14" fill="#9198a1">POST /runs with dry_run:</text>
+<text x="758.5" y="274" font-size="14" fill="#9198a1">true, the chosen model and</text>
+<text x="758.5" y="294" font-size="14" fill="#9198a1">prompt.</text>
+<g filter="url(#s)"><rect x="990.0" y="190" width="210" height="138" rx="14" fill="#161b22" stroke="#30363d"/></g>
+<rect x="990.0" y="204" width="4" height="110" rx="2" fill="#2f81f7"/>
+<rect x="1006.0" y="204" width="32" height="24" rx="12" fill="#2f81f722"/>
+<text x="1022.0" y="221" font-size="13" font-weight="700" text-anchor="middle" fill="#2f81f7">D5</text>
+<text x="1048.0" y="222" font-size="17" font-weight="650" fill="#e6edf3">Progress</text>
+<text x="1006.0" y="254" font-size="14" fill="#9198a1">GET /runs/{id}?wait=15</text>
+<text x="1006.0" y="274" font-size="14" fill="#9198a1">shows the step and counters</text>
+<text x="1006.0" y="294" font-size="14" fill="#9198a1">every 15 s.</text>
+<path d="M212.0,259.0 L243.5,259.0" fill="none" stroke="#6e7681" stroke-width="2" stroke-linejoin="round" marker-end="url(#ag)"/>
+<path d="M459.5,259.0 L491.0,259.0" fill="none" stroke="#6e7681" stroke-width="2" stroke-linejoin="round" marker-end="url(#ag)"/>
+<path d="M707.0,259.0 L738.5,259.0" fill="none" stroke="#6e7681" stroke-width="2" stroke-linejoin="round" marker-end="url(#ag)"/>
+<path d="M954.5,259.0 L986.0,259.0" fill="none" stroke="#6e7681" stroke-width="2" stroke-linejoin="round" marker-end="url(#ag)"/>
+<rect x="391.20000000000005" y="106" width="297.59999999999997" height="30" rx="15" fill="#8957e51f" stroke="#8957e5"/>
+<text x="540.0" y="126" font-size="13.5" font-weight="600" text-anchor="middle" fill="#8957e5">MCP: tech-radar, main + all variants</text>
+<path d="M540.0,136 L540.0,186" fill="none" stroke="#8957e5" stroke-width="2" stroke-linejoin="round" marker-end="url(#av)"/>
+<path d="M892.5,330 L892.5,351" fill="none" stroke="#e5534b" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ar)"/>
+<rect x="822.5" y="354" width="229.2" height="30" rx="15" fill="#e5534b1f" stroke="#e5534b"/>
+<text x="937.1" y="374" font-size="13.5" font-weight="600" text-anchor="middle" fill="#e5534b">Refused: recorded, next run</text>
+<path d="M1135.0,188 L1135.0,160 L1055.0,160 L1055.0,186" fill="none" stroke="#2f81f7" stroke-width="2" stroke-linejoin="round" marker-end="url(#ab)"/>
+<text x="1055.0" y="152" font-size="13" fill="#2f81f7">still running</text>
+<path d="M1174.0,330 L1174.0,460 L105.0,460 L105.0,496" fill="none" stroke="#6e7681" stroke-width="2" stroke-linejoin="round" marker-end="url(#ag)"/>
+<text x="121.0" y="486" font-size="13" font-weight="700" letter-spacing="1.2" fill="#9198a1">READ THE RESULT</text>
+<g filter="url(#s)"><rect x="0.0" y="500" width="210" height="138" rx="14" fill="#161b22" stroke="#30363d"/></g>
+<rect x="0.0" y="514" width="4" height="110" rx="2" fill="#2f81f7"/>
+<rect x="16.0" y="514" width="32" height="24" rx="12" fill="#2f81f722"/>
+<text x="32.0" y="531" font-size="13" font-weight="700" text-anchor="middle" fill="#2f81f7">D6</text>
+<text x="58.0" y="532" font-size="17" font-weight="650" fill="#e6edf3">Full journal</text>
+<text x="16.0" y="564" font-size="14" fill="#9198a1">GET /runs/{id}?detail=full</text>
+<text x="16.0" y="584" font-size="14" fill="#9198a1">once the run has ended.</text>
+<g filter="url(#s)"><rect x="247.5" y="500" width="210" height="138" rx="14" fill="#161b22" stroke="#30363d"/></g>
+<rect x="247.5" y="514" width="4" height="110" rx="2" fill="#2f81f7"/>
+<rect x="263.5" y="514" width="32" height="24" rx="12" fill="#2f81f722"/>
+<text x="279.5" y="531" font-size="13" font-weight="700" text-anchor="middle" fill="#2f81f7">D7</text>
+<text x="305.5" y="532" font-size="17" font-weight="650" fill="#e6edf3">Run result</text>
+<text x="263.5" y="564" font-size="14" fill="#9198a1">Status, time, tokens,</text>
+<text x="263.5" y="584" font-size="14" fill="#9198a1">accepted items, rejected</text>
+<text x="263.5" y="604" font-size="14" fill="#9198a1">ones with reasons.</text>
+<g filter="url(#s)"><rect x="495.0" y="500" width="210" height="138" rx="14" fill="#161b22" stroke="#30363d"/></g>
+<rect x="495.0" y="514" width="4" height="110" rx="2" fill="#2f81f7"/>
+<rect x="511.0" y="514" width="32" height="24" rx="12" fill="#2f81f722"/>
+<text x="527.0" y="531" font-size="13" font-weight="700" text-anchor="middle" fill="#2f81f7">D8</text>
+<text x="553.0" y="532" font-size="17" font-weight="650" fill="#e6edf3">All results</text>
+<text x="511.0" y="564" font-size="14" fill="#9198a1">One item per run in the n8n</text>
+<text x="511.0" y="584" font-size="14" fill="#9198a1">execution, ready to</text>
+<text x="511.0" y="604" font-size="14" fill="#9198a1">compare.</text>
+<path d="M212.0,569.0 L243.5,569.0" fill="none" stroke="#6e7681" stroke-width="2" stroke-linejoin="round" marker-end="url(#ag)"/>
+<path d="M459.5,569.0 L491.0,569.0" fill="none" stroke="#6e7681" stroke-width="2" stroke-linejoin="round" marker-end="url(#ag)"/>
+<path d="M352.5,640 L352.5,664 L782.5,664 L782.5,332" fill="none" stroke="#2f81f7" stroke-width="2" stroke-linejoin="round" marker-end="url(#ab)"/>
+<text x="362.5" y="684" font-size="13" fill="#2f81f7">next run in the list</text>
+<text x="802.5" y="520" font-size="14" font-weight="650" fill="#e6edf3">What it gives you:</text>
+<text x="802.5" y="544" font-size="14" fill="#9198a1">search queries, a timeline of steps,</text>
+<text x="802.5" y="566" font-size="14" fill="#9198a1">draft notes or cards, warnings —</text>
+<text x="802.5" y="588" font-size="14" fill="#9198a1">in the n8n execution, not in Telegram.</text>
+<rect x="802.5" y="604" width="244.39999999999998" height="30" rx="15" fill="#8957e51f" stroke="#8957e5"/>
+<text x="924.7" y="624" font-size="13.5" font-weight="600" text-anchor="middle" fill="#8957e5">≤ 10 runs · 1 h per execution</text>
+</g></svg>
